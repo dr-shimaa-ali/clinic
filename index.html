@@ -623,9 +623,11 @@ async function callFn(body) {
 // ---------- الإدارة ----------
 async function renderAdmin() {
   $('main').innerHTML = head('admin') + '<p class="muted">جارٍ التحميل...</p>';
-  let bk = null; try { bk = await q(sb.from('backup_status').select('*').eq('id', 1).single()); } catch (e) {}
-  let bkHtml;
-  if (!bk || !bk.last_backup_at) bkHtml = '<div class="error" style="margin:0">⚠️ لم تتم أي نسخة احتياطية على Drive بعد. راجعي إعداد سكربت النسخ.</div>';
+  const showBk = !!state.ctx.is_owner;
+  let bk = null; if (showBk) { try { bk = await q(sb.from('backup_status').select('*').eq('id', 1).single()); } catch (e) {} }
+  let bkHtml = '';
+  if (!showBk) { /* backup banner: owner account only */ }
+  else if (!bk || !bk.last_backup_at) bkHtml = '<div class="error" style="margin:0">⚠️ لم تتم أي نسخة احتياطية على Drive بعد. راجعي إعداد سكربت النسخ.</div>';
   else {
     const old = (Date.now() - new Date(bk.last_backup_at).getTime()) / 3600000 > 36;
     bkHtml = `<div class="${old ? 'error' : 'card'}" style="margin:0">${old ? '⚠️ آخر نسخة احتياطية قديمة! راجعي سكربت Drive' : '✅ النسخ الاحتياطي يعمل'}<br><span class="muted">آخر نسخة: ${fmtTime(bk.last_backup_at)} · ${bk.patients_count} مريضة · ${bk.visits_count} زيارة · ${bk.payments_count} دفعة</span></div>`;
@@ -634,7 +636,7 @@ async function renderAdmin() {
   const un = state.unread;
   const item = (t) => `<button class="card" data-tab="${t}" style="width:100%;text-align:right;font:inherit;cursor:pointer;display:flex;align-items:center;gap:12px;border-right:6px solid ${TABS[t][2]}"><span style="font-size:30px">${TABS[t][0]}</span><b style="font-size:18px">${TABS[t][1]}</b>${t === 'reviews' && un > 0 ? `<span class="nbadge" style="position:static;margin-right:auto">${un}</span>` : ''}</button>`;
   const alertBox = un > 0 ? `<button class="card" data-tab="reviews" style="width:100%;text-align:right;font:inherit;cursor:pointer;background:#fffaf0;border:2px solid #e0a800;margin-bottom:12px">🔔 <b>تنبيه: ${un} تقييم جديد من المريضات</b><br><span class="muted">اضغطي لمشاهدة التقييمات</span></button>` : '';
-  $('main').innerHTML = head('admin') + alertBox + `<h3>النسخ الاحتياطي (Google Drive)</h3><div style="margin-bottom:14px">${bkHtml}</div>` + SUB.filter(t => t !== 'clinics' || state.ctx.is_owner).map(item).join('');
+  $('main').innerHTML = head('admin') + alertBox + (showBk ? `<h3>النسخ الاحتياطي (Google Drive)</h3><div style="margin-bottom:14px">${bkHtml}</div>` : '') + SUB.filter(t => t !== 'clinics' || state.ctx.is_owner).map(item).join('');
 }
 
 // ---------- الموظفون ----------
