@@ -134,8 +134,8 @@ const PAYM = { cash:'كاش', ewallet:'محفظة إلكترونية', instapay:
 const PAYS = { unpaid:'لم يُدفع', partial:'مدفوع جزئيًا', paid:'مدفوع بالكامل' };
 const PREG = { pregnant:'حامل', not_pregnant:'لا يوجد حمل', unknown:'لم يتحدد حتى الآن' };
 const DAYS = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
-const TABS = { today:['📋','اليوم','#8e6bb0'], book:['➕','حجز جديد','#2e9e6b'], patients:['👩','المريضات','#2b6cb0'], followup:['📞','المتابعة','#0f8b8d'], admin:['⚙️','الإدارة','#4a5568'], schedule:['📅','المواعيد','#c98a12'], accounts:['💰','الحسابات','#c2397a'], staff:['👥','الموظفون','#4a5568'], audit:['🧾','سجل العمليات','#4a5568'], settings:['💲','الأسعار','#4a5568'], clinics:['🏥','العيادات','#4a5568'], reviews:['⭐','التقييمات','#c98a12'] };
-const SUB = ['schedule', 'accounts', 'staff', 'audit', 'settings', 'clinics', 'reviews'];
+const TABS = { today:['📋','اليوم','#8e6bb0'], book:['➕','حجز جديد','#2e9e6b'], patients:['👩','المريضات','#2b6cb0'], followup:['📞','المتابعة','#0f8b8d'], admin:['⚙️','الإدارة','#4a5568'], schedule:['📅','المواعيد','#c98a12'], accounts:['💰','الحسابات','#c2397a'], staff:['👥','الموظفون','#4a5568'], audit:['🧾','سجل العمليات','#4a5568'], settings:['💲','الأسعار','#4a5568'], clinics:['🏥','العيادات','#4a5568'], reviews:['⭐','التقييمات','#c98a12'], screenset:['📺','شاشة الانتظار','#8e6bb0'] };
+const SUB = ['schedule', 'accounts', 'staff', 'audit', 'settings', 'clinics', 'reviews', 'screenset'];
 const money = (n) => Number(n || 0).toLocaleString('en-US') + ' ج';
 const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 const fmtDate = (d) => { if (!d) return ''; const [y,m,dd] = String(d).split('-'); return dd + '/' + m + '/' + y; };
@@ -218,14 +218,14 @@ function renderNav() {
   $('nav').innerHTML = navKeys().map(k => `<button data-tab="${k}" style="--c:${TABS[k][2]}" class="${cur === k ? 'on' : ''}"><i>${TABS[k][0]}</i>${TABS[k][1]}${(k === 'admin' || k === 'reviews') && state.unread > 0 ? `<span class="nbadge">${state.unread}</span>` : ''}</button>`).join('');
 }
 function go(tab) {
-  if (['admin', 'schedule', 'accounts', 'staff', 'audit', 'settings', 'clinics'].includes(tab) && !isAdmin()) tab = 'today';
+  if (['admin', 'schedule', 'accounts', 'staff', 'audit', 'settings', 'clinics', 'screenset'].includes(tab) && !isAdmin()) tab = 'today';
   if (tab === 'clinics' && !state.ctx.is_owner) tab = 'today';
   if (tab === 'reviews' && !can('view_reviews')) tab = 'today';
   if (tab === 'book' && !can('book')) tab = 'today';
   if (tab === 'patients' && !(can('view_history') || can('edit_patients'))) tab = 'today';
   if (tab === 'followup' && !canFollow()) tab = 'today';
   state.tab = tab; renderNav(); window.scrollTo(0, 0);
-  ({ today: renderToday, book: renderBook, patients: renderPatients, followup: renderFollow, admin: renderAdmin, schedule: renderSchedule, accounts: renderAccounts, staff: renderStaff, audit: renderAudit, settings: renderSettings, clinics: renderClinics, reviews: renderReviews })[tab]();
+  ({ today: renderToday, book: renderBook, patients: renderPatients, followup: renderFollow, admin: renderAdmin, schedule: renderSchedule, accounts: renderAccounts, staff: renderStaff, audit: renderAudit, settings: renderSettings, clinics: renderClinics, reviews: renderReviews, screenset: renderScreenSet })[tab]();
 }
 
 // ---------- التحديث المباشر ----------
@@ -263,7 +263,7 @@ function visitCard(v) {
   const post = can('postpone') && !v.is_urgent ? `<button class="b warn" data-act="postpone" data-id="${v.id}">تأجيل لموعد آخر</button>` : '';
   const cancel = C ? st('cancelled', 'إلغاء', 'danger') : '';
   let btns = '';
-  if (v.status === 'waiting')     btns += (can('queue_arrive') && isToday ? st('arrived', 'تسجيل الحضور', 'ok') : '') + (can('queue_skip') ? st('skipped', 'تخطي', 'sec') : '') + post + cancel;
+  if (v.status === 'waiting')     btns += (can('queue_arrive') && isToday ? st('arrived', 'حضرت', 'ok') : '') + (can('queue_skip') ? st('skipped', 'تخطي', 'sec') : '') + post + cancel;
   if (v.status === 'arrived')     btns += (can('queue_start_finish') && isToday ? st('in_progress', 'بدء الكشف', 'ok') : '') + (can('queue_skip') ? st('skipped', 'تخطي', 'sec') : '') + post + cancel;
   if (v.status === 'in_progress') btns += can('queue_start_finish') ? st('finished', 'إنهاء الكشف', 'ok') : '';
   if (v.status === 'skipped')     btns += (can('queue_restore') ? st('waiting', 'إعادة للانتظار', 'sec') : '') + post + cancel;
@@ -275,7 +275,7 @@ function visitCard(v) {
   return `<div class="card visit ${v.is_urgent ? 'urgent' : ''}"><div class="qn ${v.is_urgent ? 'u' : ''}">${v.is_urgent ? '🚨' : v.queue_no}</div><div class="vbody">
     <div class="vname" ${can('view_history') || can('edit_patients') ? `data-act="profile" data-pid="${v.patient_id}" style="cursor:pointer"` : ''}>${esc(p.full_name)}</div>
     <div class="muted">${TYPE[v.visit_type]} · حجز ${v.booking_no} · ${esc(p.phone)} · ${v.booking_source === 'phone' ? '📞 هاتفي' : '🏥 بالمركز'}</div>
-    <div style="margin:4px 0">${stChip} ${v.is_urgent ? '<span class="chip urg">🚨 كشف مستعجل</span> ' : ''}${v.late ? '<span class="chip late">⏰ متأخر</span> ' : ''}${showMoney ? `<span class="chip ${a.pay_status}">${PAYS[a.pay_status]}</span>` : ''} <span class="chip preg">🤰 ${PREG[v.pregnancy_status] || ''}</span></div>
+    <div style="margin:4px 0">${stChip} ${v.is_urgent ? '<span class="chip urg">🚨 كشف مستعجل</span> ' : ''}${v.late ? '<span class="chip late">⏰ متأخر</span> ' : ''}${v.requested_time ? `<span class="chip">🕐 ${fmtRT(v.requested_time)}</span> ` : ''}${showMoney ? `<span class="chip ${a.pay_status}">${PAYS[a.pay_status]}</span>` : ''} <span class="chip preg">🤰 ${PREG[v.pregnancy_status] || ''}</span></div>
     ${v.postponed_from_date ? `<div class="muted">↪ مؤجل من ${fmtDate(v.postponed_from_date)}</div>` : ''}
     ${isPost(v) || !showMoney ? '' : `<div class="money">القيمة ${money(a.fee)} · المدفوع ${money(a.paid)} · المتبقي ${money(a.remaining)}</div>`}
     ${v.admin_notes ? `<div class="muted">📝 ${esc(v.admin_notes)}</div>` : ''}
@@ -323,7 +323,7 @@ function paintToday() {
   const segBtn = (k, label, n) => `<button data-act="sec" data-s="${k}" class="${state.sec === k ? 'on' : ''}" style="--c:${k === 'remaining' ? '#8e6bb0' : k === 'done' ? '#2e9e6b' : '#d64545'}"><b>${n}</b>${label}</button>`;
   $('main').innerHTML = head('today', dayName(d) + ' ' + fmtDate(d)) + `
     <div class="doc ${on ? 'on' : 'off'}"><strong>${on ? '🟢 الدكتورة وصلت العيادة' : (dayEnded ? '✅ انتهى العمل اليوم' : '🔴 الدكتورة لم تصل بعد')}</strong></div>
-    ${times ? `<p class="muted" style="margin-top:-6px">${esc(times)}</p>` : ''}${adminBtns}
+    ${times ? `<p class="muted" style="margin-top:-6px">${esc(times)}</p>` : ''}${adminBtns}${can('book') ? `<div class="row" style="margin-bottom:14px"><button class="b" data-act="order" style="width:100%;min-height:56px;font-size:18px;font-weight:700;color:#fff;background:linear-gradient(135deg,#8e6bb0,#d9559a);border:0;border-radius:14px;box-shadow:0 6px 16px rgba(142,107,176,.45)">🗂 ترتيب الأدوار</button></div>` : ''}
     <div class="field"><label>اختيار يوم آخر</label><input type="date" id="dayPick" value="${d}"></div>
     <div class="cur"><div><b>${qs.current_urgent ? '🚨' : (qs.current ?? '-')}</b><span class="muted">الدور الحالي</span></div>
       <div><b>${qs.next_urgent ? '🚨' : (qs.next ?? '-')}</b><span class="muted">الدور التالي</span></div>
@@ -347,7 +347,15 @@ function paintToday() {
 
 // ---------- الحجز ----------
 const feeFor = (type, urgent) => { const st = state.settings || {}; return Number(urgent ? st.urgent_fee : type === 'exam' ? st.exam_fee : st.consult_fee) || 0; };
+function updPres() {
+  const f = $('bpres_f'); if (!f || !$('bd')) return;
+  const urg = !!($('burg') && $('burg').checked), today = $('bd').value === todayStr();
+  const now = document.querySelector('input[name=bpres][value=now]'), later = document.querySelector('input[name=bpres][value=later]');
+  f.classList.toggle('hidden', urg); now.disabled = !today; if (!today) later.checked = true;
+  $('brtw').classList.toggle('hidden', !later.checked); $('brt').required = !urg && later.checked;
+}
 function updateFee() {
+  updPres();
   const el = $('bfee'); if (!el) return;
   const urgent = !!($('burg') && $('burg').checked);
   if ($('bd')) { if (urgent) $('bd').value = todayStr(); $('bd').disabled = urgent; }
@@ -374,6 +382,10 @@ function renderBook() {
     <div class="field"><label>تم استلام الحجز</label><select id="bsrc"><option value="in_person">من داخل المركز</option><option value="phone">اتصال هاتفي</option></select></div>
     <div class="card" style="background:#faf3fc;margin-bottom:12px">القيمة: <b id="bfee" style="font-size:20px;color:var(--dark)"></b>
       ${can('edit_fee') ? `<div class="field" style="margin:8px 0 0"><label>سعر مختلف (اختياري)</label><input id="bfo" type="number" min="0" step="1" inputmode="numeric"></div>` : ''}</div>
+    <div class="field" id="bpres_f"><label>حالة المريضة</label>
+      <label style="display:flex;align-items:center;gap:10px;padding:12px;border:2px solid #2e9e6b;border-radius:12px;margin-bottom:8px;font-weight:700"><input type="radio" name="bpres" value="now" checked style="width:24px;min-height:24px"> ✅ منتظرة (حاضرة الآن في العيادة)</label>
+      <label style="display:flex;align-items:center;gap:10px;padding:12px;border:2px solid #c98a12;border-radius:12px;font-weight:700"><input type="radio" name="bpres" value="later" style="width:24px;min-height:24px"> 🕐 لها ميعاد (لم تحضر بعد)</label>
+      <div id="brtw" class="hidden" style="margin-top:8px"><label>الوقت المطلوب</label><input type="time" id="brt"><div class="muted">تظل في قائمة "لم تحضر بعد" حتى الضغط على "حضرت"، وبعدها تدخل الطابور بالترتيب.</div></div></div>
     <div class="field"><label>ملاحظات إدارية (اختياري)</label><textarea id="bnotes" rows="2"></textarea></div>
     <button class="btn" id="bsubmit" style="background:#2e9e6b">تسجيل الحجز</button></form></div>`;
   updateFee();
@@ -491,6 +503,35 @@ function candOut() {
     ${can('queue_late') ? '<button class="btn" data-act="cand_late" style="background:#c98a12;margin-bottom:8px">⏰ تأخير في الحضور<br><small>تعود آخر القائمة بشارة «متأخر»</small></button>' : ''}
     ${can('postpone') && !c.is_urgent ? '<button class="btn" data-act="cand_post" style="background:#2b6cb0;margin-bottom:8px">📅 تأجيل لموعد آخر</button>' : ''}
     <button class="btn sec" data-act="cand_back">رجوع</button>`);
+}
+const fmtRT = (t) => { const [h, m] = String(t).split(':').map(Number); const ap = h >= 12 ? 'م' : 'ص'; return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + ap; };
+const ordList = () => state.visits.filter(v => ['waiting', 'arrived'].includes(v.status) && !v.is_urgent);
+async function loadDayVisits() {
+  state.visits = await q(sb.from('visits').select('*, patients(full_name, phone, patient_no)').eq('visit_date', state.date).order('sort_key'));
+}
+async function openOrder() {
+  await loadDayVisits(); const L = ordList();
+  const row = (v, i, A) => `<div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><div class="qn" style="margin:0">${v.queue_no}</div>
+      <div style="flex:1"><b>${esc(v.patients.full_name)}</b><div class="muted">${v.requested_time ? '🕐 ' + fmtRT(v.requested_time) : 'بدون وقت مطلوب'}${v.late ? ' · ⏰ متأخر' : ''} · ${v.status === 'arrived' ? '<span style="color:#2e9e6b;font-weight:700">✅ حاضرة</span>' : '<span style="color:#c98a12;font-weight:700">🕐 لم تحضر</span>'}</div></div>
+      <button class="b sec" data-act="mv" data-id="${v.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>⬆️</button><button class="b sec" data-act="mv" data-id="${v.id}" data-dir="1" ${i === A.length - 1 ? 'disabled' : ''}>⬇️</button></div>`;
+  const sec = (t, A) => `<h3 style="margin:12px 0 6px">${t} <span class="muted">(${A.length})</span></h3>` + (A.length ? A.map((v, i) => row(v, i, A)).join('') : '<p class="muted">لا يوجد</p>');
+  sheet(`<h2>ترتيب الأدوار · ${fmtDate(state.date)}</h2>
+    <p class="muted">رتّبي الحجوزات بالأسهم حسب الجدول. الأرقام بتتغير تلقائيًا مع الترتيب.</p>
+    <div class="row" style="margin-bottom:10px"><button class="b sec" data-act="sortt">⏱ رتّب حسب الوقت المطلوب</button></div>
+    ${L.length ? L.map((v, i) => row(v, i, L)).join('') : '<p class="muted">لا توجد حجوزات منتظرة في هذا اليوم</p>'}
+    <button class="btn sec" data-act="close" style="margin-top:10px">إغلاق</button>`);
+}
+const bulkMsg = (v) => `أهلًا ${v.patients.full_name}، تم تأكيد حجزك يوم ${fmtDate(v.visit_date)}.${v.requested_time ? ' الموعد التقريبي ' + fmtRT(v.requested_time) + '.' : ''} رقم دورك: ${v.queue_no}. لمتابعة دورك: ${trackUrl(v)}`;
+async function openBulk(keep) {
+  if (!keep) await loadDayVisits(); const L = ordList().filter(v => !v.link_closed_at); const sent = state.sent || {};
+  const n = L.filter(v => sent[v.id]).length;
+  sheet(`<h2>إرسال الروابط · ${fmtDate(state.date)}</h2>
+    <p class="muted">كل مريضة ليها رابطها الخاص. اضغطي "إرسال" لكل واحدة وهتفتح محادثة واتساب جاهزة، وبعدها الزر بيبقى أخضر. تم ${n} من ${L.length}.</p>
+    ${L.map(v => `<div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><div class="qn" style="margin:0">${v.queue_no}</div>
+      <div style="flex:1"><b>${esc(v.patients.full_name)}</b><div class="muted">${esc(v.patients.phone)}${v.requested_time ? ' · 🕐 ' + fmtRT(v.requested_time) : ''}</div></div>
+      <button class="b ${sent[v.id] ? 'ok' : 'sec'}" data-act="bulkwa" data-id="${v.id}">${sent[v.id] ? '✔️ تم' : 'إرسال'}</button></div>`).join('') || '<p class="muted">لا توجد حجوزات</p>'}
+    <button class="btn sec" data-act="order" style="margin-top:10px">رجوع للترتيب</button>
+    <button class="btn sec" data-act="close" style="margin-top:8px">إغلاق</button>`);
 }
 function openPostpone(id, nm) {
   const v0 = state.visits.find(x => x.id === id); const pname = nm || (v0 && v0.patients.full_name); if (!pname) return;
@@ -810,6 +851,24 @@ function renderSettings() {
       <div class="field"><label>سعر الكشف المستعجل (جنيه)</label><input id="su" type="number" min="0" step="1" value="${st.urgent_fee}" inputmode="numeric"></div>
       <button class="btn" style="background:#4a5568">حفظ الأسعار</button></form></div>`;
 }
+function renderScreenSet() {
+  $('main').innerHTML = head('screenset') + '<div class="card" id="scrcard"><p class="muted">جارٍ التحميل...</p></div>';
+  loadScreenCard();
+}
+const SCR_BOXES = [['current', 'الدور الحالي'], ['next', 'الدور التالي'], ['present', 'عدد الحاضرات'], ['absent', 'عدد من لم يحضرن بعد'], ['late', 'المتأخرات وأرقامهن']];
+const scrUrl = () => new URL('screen.html', location.href).href.split('#')[0].split('?')[0] + '#' + state.scr.key;
+async function loadScreenCard() {
+  const box = $('scrcard'); if (!box) return;
+  try {
+    state.scr = await rpc('get_screen_settings'); const c = state.scr.settings;
+    box.innerHTML = `<p class="muted">رابط الشاشة للتليفزيون. أرقام فقط بدون أسماء.</p>
+      <div class="card" style="background:#faf3fc;word-break:break-all;direction:ltr;text-align:left;font-size:14px">${esc(scrUrl())}</div>
+      <div class="row" style="margin-bottom:10px"><button class="b ok" data-act="scropen">فتح الشاشة</button><button class="b sec" data-act="scrcopy">نسخ الرابط</button><button class="b danger" data-act="scrregen">تغيير الرابط</button></div>
+      <h3 style="margin-top:12px">الخانات المعروضة</h3>
+      ${SCR_BOXES.map(([k, l]) => `<label style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px"><input type="checkbox" data-scr="${k}" ${c[k] !== false ? 'checked' : ''} style="width:24px;min-height:24px"> <b>${l}</b></label>`).join('')}
+      <p class="muted">الخانة المخفية تختفي من الشاشة والباقي يكبر ليملأ المكان.</p>`;
+  } catch (e) { box.innerHTML = `<div class="error">${esc(errMsg(e))}</div>`; }
+}
 
 // ---------- العيادات (لصاحب النظام فقط) ----------
 async function renderClinics() {
@@ -908,6 +967,9 @@ document.addEventListener('click', async (e) => {
     }
     else if (act === 'postpone') openPostpone(id);
     else if (act === 'callnext') await openCall();
+    else if (act === 'scropen') window.open(scrUrl(), '_blank', 'noopener');
+    else if (act === 'scrcopy') { try { await navigator.clipboard.writeText(scrUrl()); toast('تم نسخ الرابط ✅'); } catch (e) { prompt('انسخي الرابط:', scrUrl()); } }
+    else if (act === 'scrregen') { if (!confirm('تغيير الرابط؟ الرابط القديم هيقف وهتحتاجي تفتحي الجديد على الشاشة.')) return; const k = await rpc('regen_screen_key'); state.scr.key = k; await loadScreenCard(); toast('تم تغيير الرابط ✅'); }
     else if (act === 'doctor') { await rpc('set_doctor_status', { p_event: el.dataset.ev }); await renderToday(true); }
     else if (act === 'pay') { await openPay(id); }
     else if (act === 'profile') { await openProfile(el.dataset.pid); }
@@ -915,6 +977,14 @@ document.addEventListener('click', async (e) => {
       const v = state.visits.find(x => x.id === id); if (!v) return;
       const link = v.link_closed_at ? '' : ` لمتابعة دورك: ${trackUrl(v)}`;
       window.open(waLink(v.patients.phone, `أهلًا ${v.patients.full_name}، تم تأكيد حجزك يوم ${fmtDate(v.visit_date)}. رقم دورك: ${v.queue_no}.${link}`), '_blank', 'noopener');
+    }
+    else if (act === 'order') { await openOrder(); }
+    else if (act === 'mv') { await rpc('move_visit', { p_visit_id: id, p_dir: Number(el.dataset.dir) }); await openOrder(); }
+    else if (act === 'sortt') { await rpc('sort_day_by_time', { p_date: state.date }); toast('تم الترتيب حسب الوقت المطلوب ✅'); await openOrder(); }
+    else if (act === 'bulk') { await openBulk(); }
+    else if (act === 'bulkwa') {
+      const v = state.visits.find(x => x.id === id); if (!v) return; state.sent = state.sent || {}; state.sent[id] = true;
+      window.open(waLink(v.patients.phone, bulkMsg(v)), '_blank', 'noopener'); await openBulk(true);
     }
     else if (act === 'copylink') {
       const v = state.visits.find(x => x.id === id); if (!v) return;
@@ -996,8 +1066,12 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'dayPick' && e.target.value) { state.date = e.target.value; renderToday(); }
+  if (e.target.dataset && e.target.dataset.scr) {
+    const c = {}; document.querySelectorAll('[data-scr]').forEach(x => { c[x.dataset.scr] = x.checked; });
+    rpc('set_screen_settings', { p: c }).then(() => toast('تم الحفظ ✅')).catch(err => { toast(errMsg(err), true); loadScreenCard(); });
+  }
   if (e.target.id === 'fud') { state.fu.days = Number(e.target.value); loadFollow(); }
-  if (['bt', 'burg', 'bd'].includes(e.target.id)) updateFee();
+  if (['bt', 'burg', 'bd'].includes(e.target.id) || e.target.name === 'bpres') updateFee();
   if (e.target.id === 'cswitch') rpc('switch_clinic', { p_clinic: e.target.value }).then(() => location.reload()).catch(err => toast(errMsg(err), true));
   if (e.target.id === 'epreg') rpc('set_pregnancy', { p_patient_id: e.target.dataset.pid, p_status: e.target.value }).then(() => toast('تم تحديث حالة الحمل ✅')).catch(err => toast(errMsg(err), true));
 });
@@ -1013,8 +1087,12 @@ document.addEventListener('submit', async (e) => {
       const v = await rpc('create_visit', { p_patient_id: p ? p.id : null, p_full_name: p ? null : name, p_phone: p ? null : $('bp').value, p_phone2: p ? null : ($('bp2').value || null),
         p_visit_date: urgent ? todayStr() : $('bd').value, p_visit_type: $('bt').value, p_fee: ov, p_notes: $('bnotes').value || null,
         p_pregnancy: $('bpreg').value, p_urgent: urgent, p_source: $('bsrc').value });
+      const later = !urgent && document.querySelector('input[name=bpres][value=later]').checked, rt = $('brt').value;
+      if (later && rt) { try { await rpc('set_requested_time', { p_visit_id: v.id, p_time: rt }); } catch (e2) { toast(errMsg(e2), true); } }
+      let presentNow = false;
+      if (!urgent && !later) { try { await rpc('set_visit_status', { p_visit_id: v.id, p_new: 'arrived' }); presentNow = true; } catch (e2) { toast(errMsg(e2), true); } }
       state.picked = null; renderBook();          // نموذج فارغ جاهز لحجز آخر
-      toast(urgent ? `🚨 تم تسجيل كشف مستعجل لـ ${name}` : `✅ تم حجز ${name} — رقم الدور ${v.queue_no} (${fmtDate(v.visit_date)})`);
+      toast(urgent ? `🚨 تم تسجيل كشف مستعجل لـ ${name}` : `✅ تم حجز ${name} — رقم الدور ${v.queue_no} (${presentNow ? 'منتظرة في العيادة' : 'لم تحضر بعد · ' + fmtRT(rt)})`);
     } else if (kind === 'pay') {
       await rpc('add_payment', { p_visit_id: f.dataset.id, p_amount: Number($('pamt').value), p_method: $('pmeth').value }); toast('تم تسجيل الدفعة'); await openPay(f.dataset.id);
     } else if (kind === 'fee') {
