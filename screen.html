@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>شاشة الانتظار</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Cairo","Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;background:radial-gradient(circle at 15% 10%,#fbe3ee 0,transparent 45%),radial-gradient(circle at 90% 95%,#dccdf0 0,transparent 50%),#f6eef8;color:#3a2c45;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;padding:2.2vh 3vw;font-size:4vh;font-weight:900;color:#6b4a8c}
+#clock{font-size:3.6vh;font-weight:700;color:#8e6bb0;direction:ltr}
+.hr{display:flex;align-items:center;gap:2vw}
+#status{padding:1vh 2vw;border-radius:99px;font-size:2.6vh;color:#fff;background:#7d6e88}
+#status.on{background:#2e9e6b}#status.off{background:#d64545}
+main{flex:1;display:flex;gap:2.5vh 2.5vw;padding:0 3vw 3vh;min-height:0}
+#colR{flex:1;display:flex;flex-direction:column;gap:2.5vh;min-height:0}
+#colL{flex:1.25;display:flex;min-height:0}
+#colL .card{flex:1}
+#nextCard{flex:1.4}
+#stats{flex:1;display:flex;gap:2vh 1.5vw;min-height:0}
+#stats .card{flex:1;min-width:0}
+.hid{display:none!important}
+#empty{margin:auto;font-size:4vh;color:#7d6e88}
+.card{background:#fff;border-radius:3.5vh;border:.3vh solid #efe3f5;box-shadow:0 1.2vh 4vh rgba(107,74,140,.18);padding:2vh 2vw;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+.lbl{font-size:3.4vh;color:#7d6e88;margin-bottom:1vh;font-weight:700}
+.big{font-weight:900;line-height:1}
+#cur{font-size:34vh;color:#fff;text-shadow:0 .8vh 2vh rgba(0,0,0,.18)}
+.cardCur{background:linear-gradient(160deg,#8e6bb0,#6b4a8c);color:#fff}
+.cardCur .lbl{color:#eadcf0;font-size:4.2vh}
+.cardCur .sub{font-size:3.4vh;color:#f3e8fa;margin-top:1.5vh}
+.cardCur.u{background:linear-gradient(160deg,#d86a5c,#b53a2d)}
+#nxt{font-size:17vh;color:#8e6bb0}
+.chips{display:flex;flex-wrap:wrap;gap:1.2vh 1vw;justify-content:center}
+.chip{min-width:6.5vh;height:6.5vh;border-radius:50%;background:#f8d7e6;color:#6b4a8c;font-size:3.4vh;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 1.5vh}
+.chip.late{background:#fff0d6;color:#b87400;border:.5vh solid #e9a93a}
+.chip.u{background:#fde3e0;color:#c0392b}
+.chip.here{box-shadow:0 0 0 .5vh #2e9e6b}
+.row{display:grid;grid-template-columns:1fr 1.3fr;gap:2.5vh 2.5vw}
+.stat .num{font-size:11vh;font-weight:900;color:#2e9e6b;line-height:1}
+.stat.l .num{color:#b87400}.stat.a .num{color:#3b82c4}.stat .lbl{font-size:2.8vh;text-align:center}.stat .num{font-size:9vh}
+.legend{font-size:2.2vh;color:#7d6e88;margin-top:1vh}
+.none{font-size:3vh;color:#a99bb3}
+#err{position:fixed;bottom:.5vh;left:1vw;font-size:2vh;color:#d64545}
+@media (max-width:800px){body{height:auto;overflow:auto}main{flex-direction:column}#cur{font-size:22vh}#stats{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header><div id="clinic">العيادة</div><div class="hr"><div id="clock"></div><div id="status">...</div></div></header>
+<main>
+  <div id="colL"><div class="card cardCur" id="curCard"><div class="lbl">الدور الحالي</div><div class="big" id="cur">-</div><div class="sub" id="curSub"></div></div></div>
+  <div id="colR">
+    <div class="card" id="nextCard"><div class="lbl">⏭ الدور التالي</div><div class="big" id="nxt">-</div></div>
+    <div id="stats">
+      <div class="card stat" id="bPresent"><div class="lbl">🟢 حاضرات</div><div class="num" id="present">0</div></div>
+      <div class="card stat a" id="bAbsent"><div class="lbl">🕐 لم يحضرن بعد</div><div class="num" id="absentN">0</div></div>
+      <div class="card stat l" id="bLate"><div class="lbl">⏰ المتأخرات</div><div class="num" id="lateN">0</div><div class="chips" id="lateList" style="margin-top:1vh"></div></div>
+    </div>
+  </div>
+  <div id="empty" class="hid">لا توجد خانات معروضة</div>
+</main>
+<div id="err"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const key = location.hash.replace('#', '').trim();
+const sb = supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+const $ = (id) => document.getElementById(id);
+const lab = (x) => x.u ? '🚨' : x.n;
+async function tick() {
+  try {
+    const { data, error } = await sb.rpc('screen_state', { p_key: key });
+    if (error) throw error;
+    $('err').textContent = '';
+    $('clinic').textContent = data.clinic || 'العيادة';
+    const st = $('status');
+    st.className = data.day_ended ? 'off' : data.doctor_present ? 'on' : '';
+    st.textContent = data.day_ended ? 'انتهى العمل لهذا اليوم' : data.doctor_present ? 'الدكتورة موجودة' : 'الدكتورة لم تصل بعد';
+    const cfg = Object.assign({ current: true, next: true, present: true, absent: true, late: true }, data.cfg || {});
+    const sh = (id, on) => $(id).classList.toggle('hid', !on);
+    sh('colL', cfg.current); sh('nextCard', cfg.next); sh('bPresent', cfg.present); sh('bAbsent', cfg.absent); sh('bLate', cfg.late);
+    sh('stats', cfg.present || cfg.absent || cfg.late); sh('colR', cfg.next || cfg.present || cfg.absent || cfg.late);
+    sh('empty', !(cfg.current || cfg.next || cfg.present || cfg.absent || cfg.late));
+    $('curCard').className = 'card cardCur' + (data.current_urgent ? ' u' : '');
+    $('cur').textContent = data.has_current ? (data.current_urgent ? '🚨' : data.current) : '-';
+    $('curSub').textContent = data.has_current ? (data.current_urgent ? 'كشف مستعجل' : 'داخل الكشف الآن') : 'لا يوجد كشف جارٍ الآن';
+    const nx = data.next || [];
+    $('nxt').textContent = nx.length ? lab(nx[0]) : '-';
+    $('present').textContent = data.present; $('absentN').textContent = data.absent || 0;
+    $('lateN').textContent = (data.late || []).length;
+    $('lateList').innerHTML = (data.late || []).length ? data.late.map(n => `<div class="chip late">${n}</div>`).join('') : '<div class="none">لا يوجد</div>';
+  } catch (e) { $('err').textContent = 'جارٍ إعادة الاتصال...'; }
+}
+const clk=()=>{const d=new Date();$('clock').textContent=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};clk();setInterval(clk,10000);
+tick(); setInterval(tick, 4000);
+</script>
+</body>
+</html>
