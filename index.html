@@ -137,7 +137,9 @@ const DAYS = ['الأحد','الإثنين','الثلاثاء','الأربعاء
 const TABS = { today:['📋','اليوم','#8e6bb0'], book:['➕','حجز جديد','#2e9e6b'], patients:['👩','المريضات','#2b6cb0'], followup:['📞','المتابعة','#0f8b8d'], admin:['⚙️','الإدارة','#4a5568'], schedule:['📅','المواعيد','#c98a12'], accounts:['💰','الحسابات','#c2397a'], staff:['👥','الموظفون','#4a5568'], audit:['🧾','سجل العمليات','#4a5568'], settings:['💲','الأسعار','#4a5568'], clinics:['🏥','العيادات','#4a5568'], reviews:['⭐','التقييمات','#c98a12'], screenset:['📺','شاشة الانتظار','#8e6bb0'] };
 const SUB = ['schedule', 'accounts', 'staff', 'audit', 'settings', 'clinics', 'reviews', 'screenset'];
 const money = (n) => Number(n || 0).toLocaleString('en-US') + ' ج';
-const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+const cairoDate = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+let CDAY = null; // يوم العيادة من السيرفر: بيفضل مفتوح بعد 12 لحد ما الدكتورة تنهي العمل
+const todayStr = () => CDAY || cairoDate();
 const fmtDate = (d) => { if (!d) return ''; const [y,m,dd] = String(d).split('-'); return dd + '/' + m + '/' + y; };
 const fmtTime = (t) => t ? new Date(t).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }) : '';
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -260,7 +262,10 @@ function visitCard(v) {
   const isToday = state.date === todayStr();
   const Q = can('manage_queue'), C = can('cancel_visits');
   const st = (to, label, cls) => `<button class="b ${cls || ''}" data-act="status" data-id="${v.id}" data-to="${to}">${label}</button>`;
-  const post = can('postpone') && !v.is_urgent ? `<button class="b warn" data-act="postpone" data-id="${v.id}">تأجيل لموعد آخر</button>` : '';
+  const post = '';
+  const canPost = can('postpone') && !v.is_urgent && ['waiting', 'arrived', 'skipped'].includes(v.status);
+  const canEd = can('book') && !v.is_urgent && ['waiting', 'arrived', 'skipped'].includes(v.status) && !isPost(v);
+  const menuBtn = (canPost || canEd) ? `<button class="b sec vmenu" data-act="vmenu" data-id="${v.id}" aria-label="المزيد" style="min-width:40px;font-size:20px;line-height:1;padding:4px 10px">⋮</button>` : '';
   const cancel = C ? st('cancelled', 'إلغاء', 'danger') : '';
   let btns = '';
   if (v.status === 'waiting')     btns += (can('queue_arrive') && isToday ? st('arrived', 'حضرت', 'ok') : '') + (can('queue_skip') ? st('skipped', 'تخطي', 'sec') : '') + post + cancel;
@@ -272,8 +277,8 @@ function visitCard(v) {
   if (!v.link_closed_at && can('send_link')) btns += `<button class="b sec" data-act="copylink" data-id="${v.id}">🔗 نسخ الرابط</button>`;
   if (can('send_link')) btns += `<button class="b sec" data-act="wa" data-id="${v.id}">واتساب</button>`;
   const stChip = isPost(v) ? `<span class="chip postponed">مؤجل إلى ${fmtDate(v.postponed_to_date)}</span>` : `<span class="chip ${v.status}">${STATUS[v.status]}</span>`;
-  return `<div class="card visit ${v.is_urgent ? 'urgent' : ''}"><div class="qn ${v.is_urgent ? 'u' : ''}">${v.is_urgent ? '🚨' : v.queue_no}</div><div class="vbody">
-    <div class="vname" ${can('view_history') || can('edit_patients') ? `data-act="profile" data-pid="${v.patient_id}" style="cursor:pointer"` : ''}>${esc(p.full_name)}</div>
+  return `<div class="card visit ${v.is_urgent ? 'urgent' : ''}"><div class="qn ${v.is_urgent ? 'u' : ''}">${v.is_urgent ? '🚨' : qn(v.queue_no)}</div><div class="vbody">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="vname" ${can('view_history') || can('edit_patients') ? `data-act="profile" data-pid="${v.patient_id}" style="cursor:pointer"` : ''}>${esc(p.full_name)}</div>${menuBtn}</div>
     <div class="muted">${TYPE[v.visit_type]} · حجز ${v.booking_no} · ${esc(p.phone)} · ${v.booking_source === 'phone' ? '📞 هاتفي' : '🏥 بالمركز'}</div>
     <div style="margin:4px 0">${stChip} ${v.is_urgent ? '<span class="chip urg">🚨 كشف مستعجل</span> ' : ''}${v.late ? '<span class="chip late">⏰ متأخر</span> ' : ''}${v.requested_time ? `<span class="chip">🕐 ${fmtRT(v.requested_time)}</span> ` : ''}${showMoney ? `<span class="chip ${a.pay_status}">${PAYS[a.pay_status]}</span>` : ''} <span class="chip preg">🤰 ${PREG[v.pregnancy_status] || ''}</span></div>
     ${v.postponed_from_date ? `<div class="muted">↪ مؤجل من ${fmtDate(v.postponed_from_date)}</div>` : ''}
@@ -281,10 +286,12 @@ function visitCard(v) {
     ${v.admin_notes ? `<div class="muted">📝 ${esc(v.admin_notes)}</div>` : ''}
     <div class="row">${btns}</div></div></div>`;
 }
+async function syncDay() { try { const nd = await rpc('clinic_today'); if (nd && nd !== CDAY) { const old = CDAY || cairoDate(); CDAY = nd; if (state.date === old) state.date = nd; } } catch (e) { } }
 async function renderToday(silent) {
   const main = $('main');
   if (!silent) main.innerHTML = head('today') + '<p class="muted">جارٍ التحميل...</p>';
   try {
+    await syncDay();
     const d = state.date;
     const [vis, sum, qs, doc] = await Promise.all([
       q(sb.from('visits').select('*, patients(full_name, phone, patient_no)').eq('visit_date', d).order('sort_key')),
@@ -428,7 +435,7 @@ async function openProfile(pid) {
         <div class="row" style="margin-top:8px">${can('credit_add') ? `<button class="b" data-act="creditadd" data-pid="${p.id}">➕ إضافة رصيد</button>` : ''}${can('manage_refunds') ? `<button class="b danger" data-act="creditout" data-pid="${p.id}">↩️ سحب رصيد</button>` : ''}</div></div>` : ''}
       ${can('book') ? `<button class="btn" data-act="pbook" style="background:#2e9e6b;margin-bottom:10px">➕ حجز زيارة جديدة لهذه المريضة</button>` : ''}
       ${showHist ? '<h3 style="margin-top:14px">سجل الزيارات</h3>' : ''}
-      ${!showHist ? '' : vis.length ? `<div class="tbl"><table><tr><th>التاريخ</th><th>النوع</th><th>الدور</th><th>المتبقي</th><th>الحالة</th></tr>${vis.map(v => { const a = acc[v.id] || {}; return `<tr ${canMoney() ? `data-act="pay" data-id="${v.id}" style="cursor:pointer"` : ''}><td>${fmtDate(v.visit_date)}</td><td>${TYPE[v.visit_type]}</td><td>${v.is_urgent ? '🚨' : v.queue_no}</td><td>${canMoney() ? money(a.remaining) : '-'}</td><td><span class="chip ${v.postponed_to ? 'postponed' : v.status}">${visitStatusLabel(v)}</span></td></tr>`; }).join('')}</table></div>${canMoney() ? '<p class="muted">اضغطي على أي زيارة لعرض الحساب والدفعات</p>' : ''}` : '<p class="muted">لا توجد زيارات</p>'}
+      ${!showHist ? '' : vis.length ? `<div class="tbl"><table><tr><th>التاريخ</th><th>النوع</th><th>الدور</th><th>المتبقي</th><th>الحالة</th></tr>${vis.map(v => { const a = acc[v.id] || {}; return `<tr ${canMoney() ? `data-act="pay" data-id="${v.id}" style="cursor:pointer"` : ''}><td>${fmtDate(v.visit_date)}</td><td>${TYPE[v.visit_type]}</td><td>${v.is_urgent ? '🚨' : qn(v.queue_no)}</td><td>${canMoney() ? money(a.remaining) : '-'}</td><td><span class="chip ${v.postponed_to ? 'postponed' : v.status}">${visitStatusLabel(v)}</span></td></tr>`; }).join('')}</table></div>${canMoney() ? '<p class="muted">اضغطي على أي زيارة لعرض الحساب والدفعات</p>' : ''}` : '<p class="muted">لا توجد زيارات</p>'}
       <button class="btn sec" data-act="close" style="margin-top:10px">إغلاق</button>`);
   } catch (e) { toast(errMsg(e), true); }
 }
@@ -457,7 +464,7 @@ async function openPay(id, silent) {
     const scrollTop = $('sheet').scrollTop, locked = v.status === 'cancelled';
     const methods = '<option value="cash">كاش</option><option value="ewallet">محفظة إلكترونية</option><option value="instapay">إنستا باي</option>' + (bal > 0 && can('use_credit') ? `<option value="credit">من رصيد المريضة (${money(bal)})</option>` : '');
     sheet(`<h2>${esc(v.patients.full_name)}</h2>
-      <p class="muted">${v.is_urgent ? '🚨 كشف مستعجل' : TYPE[v.visit_type]} · ${fmtDate(v.visit_date)} · ${v.is_urgent ? 'بدون رقم' : 'دور ' + v.queue_no} · حجز ${v.booking_no}${v.postponed_to ? ' · مؤجل إلى ' + fmtDate(v.postponed_to_date) : ''}</p>
+      <p class="muted">${v.is_urgent ? '🚨 كشف مستعجل' : TYPE[v.visit_type]} · ${fmtDate(v.visit_date)} · ${v.is_urgent ? 'بدون رقم' : 'دور ' + qn(v.queue_no)} · حجز ${v.booking_no}${v.postponed_to ? ' · مؤجل إلى ' + fmtDate(v.postponed_to_date) : ''}</p>
       <div class="card" style="background:#faf3fc"><span class="chip ${a.pay_status}">${PAYS[a.pay_status]}</span>
         <p style="margin:6px 0 0">القيمة: <b>${money(a.fee)}</b><br>المدفوع: <b>${money(a.paid)}</b><br>المتبقي: <b>${money(a.remaining)}</b></p></div>
       ${locked || !can('edit_fee') ? '' : `<form data-form="fee" data-id="${id}" class="row" style="flex-wrap:nowrap;margin-bottom:12px">
@@ -474,7 +481,7 @@ async function openPay(id, silent) {
     if (silent) $('sheet').scrollTop = scrollTop;
   } catch (e) { toast(errMsg(e), true); }
 }
-function openAdj(id, kind) {
+function openAdj(id, kind, amt) {
   const refund = kind === 'refund';
   sheet(`<h2>${refund ? '↩️ إرجاع مبلغ للمريضة' : '➕ إضافة مبلغ على الحساب'}</h2>
     <p class="muted">${refund ? 'يُخصم من المدفوع. إن لزم تخفيض قيمة الكشف عدّليها بعد ذلك.' : 'يُضاف إلى قيمة الحساب ويصبح متبقيًا على المريضة حتى تدفعه.'}</p>
@@ -484,6 +491,7 @@ function openAdj(id, kind) {
       <div class="field"><label>السبب (إلزامي)</label><textarea id="arz" rows="2" required></textarea></div>
       <button class="btn" style="background:${refund ? '#d64545' : '#2e9e6b'}">${refund ? 'تأكيد الإرجاع' : 'إضافة على الحساب'}</button></form>
     <button class="btn sec" data-act="close" style="margin-top:8px">رجوع</button>`);
+  if (amt) { $('aam').value = amt; $('arz').value = 'فرق بعد تغيير نوع الزيارة'; }
 }
 
 // ---------- التأجيل ----------
@@ -491,7 +499,7 @@ async function openCall() {
   const c = await rpc('next_candidate', { p_date: state.date });
   state.cand = c;
   sheet(`<h2 style="text-align:center">الدور التالي</h2>
-    <div style="text-align:center;margin:10px 0"><div class="qn ${c.is_urgent ? 'u' : ''}" style="margin:0 auto;width:110px;height:110px;font-size:52px">${c.is_urgent ? '🚨' : c.queue_no}</div>
+    <div style="text-align:center;margin:10px 0"><div class="qn ${c.is_urgent ? 'u' : ''}" style="margin:0 auto;width:110px;height:110px;font-size:52px">${c.is_urgent ? '🚨' : qn(c.queue_no)}</div>
     <h2 style="margin:10px 0 4px">${esc(c.name)}</h2>${c.is_urgent ? '<span class="chip urg">كشف مستعجل</span> ' : ''}${c.late ? '<span class="chip late">⏰ متأخر</span>' : ''}</div>
     <button class="btn" data-act="cand_in" style="background:#2e9e6b;min-height:60px;font-size:20px;margin-bottom:8px">✅ تم الدخول</button>
     <button class="btn sec" data-act="cand_out" style="min-height:56px">❌ غير حاضرة</button>
@@ -504,6 +512,7 @@ function candOut() {
     ${can('postpone') && !c.is_urgent ? '<button class="btn" data-act="cand_post" style="background:#2b6cb0;margin-bottom:8px">📅 تأجيل لموعد آخر</button>' : ''}
     <button class="btn sec" data-act="cand_back">رجوع</button>`);
 }
+const qn = (n) => (n === null || n === undefined) ? '–' : n;
 const fmtRT = (t) => { const [h, m] = String(t).split(':').map(Number); const ap = h >= 12 ? 'م' : 'ص'; return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + ap; };
 const ordList = () => state.visits.filter(v => ['waiting', 'arrived'].includes(v.status) && !v.is_urgent);
 async function loadDayVisits() {
@@ -511,7 +520,7 @@ async function loadDayVisits() {
 }
 async function openOrder() {
   await loadDayVisits(); const L = ordList();
-  const row = (v, i, A) => `<div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><div class="qn" style="margin:0">${v.queue_no}</div>
+  const row = (v, i, A) => `<div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><div class="qn" style="margin:0">${qn(v.queue_no)}</div>
       <div style="flex:1"><b>${esc(v.patients.full_name)}</b><div class="muted">${v.requested_time ? '🕐 ' + fmtRT(v.requested_time) : 'بدون وقت مطلوب'}${v.late ? ' · ⏰ متأخر' : ''} · ${v.status === 'arrived' ? '<span style="color:#2e9e6b;font-weight:700">✅ حاضرة</span>' : '<span style="color:#c98a12;font-weight:700">🕐 لم تحضر</span>'}</div></div>
       <button class="b sec" data-act="mv" data-id="${v.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>⬆️</button><button class="b sec" data-act="mv" data-id="${v.id}" data-dir="1" ${i === A.length - 1 ? 'disabled' : ''}>⬇️</button></div>`;
   const sec = (t, A) => `<h3 style="margin:12px 0 6px">${t} <span class="muted">(${A.length})</span></h3>` + (A.length ? A.map((v, i) => row(v, i, A)).join('') : '<p class="muted">لا يوجد</p>');
@@ -521,17 +530,44 @@ async function openOrder() {
     ${L.length ? L.map((v, i) => row(v, i, L)).join('') : '<p class="muted">لا توجد حجوزات منتظرة في هذا اليوم</p>'}
     <button class="btn sec" data-act="close" style="margin-top:10px">إغلاق</button>`);
 }
-const bulkMsg = (v) => `أهلًا ${v.patients.full_name}، تم تأكيد حجزك يوم ${fmtDate(v.visit_date)}.${v.requested_time ? ' الموعد التقريبي ' + fmtRT(v.requested_time) + '.' : ''} رقم دورك: ${v.queue_no}. لمتابعة دورك: ${trackUrl(v)}`;
+const bulkMsg = (v) => `أهلًا ${v.patients.full_name}، تم تأكيد حجزك يوم ${fmtDate(v.visit_date)}.${v.requested_time ? ' الموعد التقريبي ' + fmtRT(v.requested_time) + '.' : ''} رقم دورك: ${qn(v.queue_no)}. لمتابعة دورك: ${trackUrl(v)}`;
 async function openBulk(keep) {
   if (!keep) await loadDayVisits(); const L = ordList().filter(v => !v.link_closed_at); const sent = state.sent || {};
   const n = L.filter(v => sent[v.id]).length;
   sheet(`<h2>إرسال الروابط · ${fmtDate(state.date)}</h2>
     <p class="muted">كل مريضة ليها رابطها الخاص. اضغطي "إرسال" لكل واحدة وهتفتح محادثة واتساب جاهزة، وبعدها الزر بيبقى أخضر. تم ${n} من ${L.length}.</p>
-    ${L.map(v => `<div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><div class="qn" style="margin:0">${v.queue_no}</div>
+    ${L.map(v => `<div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><div class="qn" style="margin:0">${qn(v.queue_no)}</div>
       <div style="flex:1"><b>${esc(v.patients.full_name)}</b><div class="muted">${esc(v.patients.phone)}${v.requested_time ? ' · 🕐 ' + fmtRT(v.requested_time) : ''}</div></div>
       <button class="b ${sent[v.id] ? 'ok' : 'sec'}" data-act="bulkwa" data-id="${v.id}">${sent[v.id] ? '✔️ تم' : 'إرسال'}</button></div>`).join('') || '<p class="muted">لا توجد حجوزات</p>'}
     <button class="btn sec" data-act="order" style="margin-top:10px">رجوع للترتيب</button>
     <button class="btn sec" data-act="close" style="margin-top:8px">إغلاق</button>`);
+}
+function openVMenu(id) {
+  const v = state.visits.find(x => x.id === id); if (!v) return;
+  const ok = ['waiting', 'arrived', 'skipped'].includes(v.status);
+  const item = (act, label) => `<button class="btn sec" data-act="${act}" data-id="${id}" style="margin-bottom:8px;text-align:right">${label}</button>`;
+  sheet(`<h2>${esc(v.patients.full_name)}</h2><p class="muted">${TYPE[v.visit_type]} · حجز ${v.booking_no}</p>
+    ${can('book') && !v.is_urgent && ok && !isPost(v) ? item('edtime', '🕐 تعديل التوقيت') + item('edtype', '🔁 تغيير كشف / استشارة') : ''}
+    ${can('postpone') && !v.is_urgent && ok ? item('postpone', '📅 تأجيل لموعد آخر') : ''}
+    <button class="btn sec" data-act="close" style="margin-top:4px">إغلاق</button>`);
+}
+function openEdTime(id) {
+  const v = state.visits.find(x => x.id === id); if (!v) return;
+  const cur = v.requested_time ? String(v.requested_time).split(':').map((p, i) => i ? p.padStart(2, '0') : p.padStart(2, '0')).join(':') : '';
+  sheet(`<h2>🕐 تعديل التوقيت: ${esc(v.patients.full_name)}</h2>
+    <p class="muted">الموعد الحالي: ${v.requested_time ? fmtRT(v.requested_time) : 'بدون وقت'}. اختاري الوقت الصحيح (صباحًا أو مساءً) ثم احفظي. رقم الدور لا يتغير.</p>
+    <form data-form="edtime" data-id="${id}"><div class="field"><label>الوقت المطلوب</label><input type="time" id="edt" value="${cur}"></div>
+    <button class="btn">حفظ الموعد</button></form>
+    <button class="btn sec" data-act="close" style="margin-top:8px">رجوع</button>`);
+}
+function openEdType(id) {
+  const v = state.visits.find(x => x.id === id); if (!v) return;
+  const to = v.visit_type === 'exam' ? 'consult' : 'exam';
+  sheet(`<h2>🔁 تغيير نوع الزيارة</h2>
+    <p>${esc(v.patients.full_name)}: النوع الحالي <b>${TYPE[v.visit_type]}</b>.</p>
+    <p class="muted">لو القيمة هي السعر العادي هتتغير للسعر الجديد تلقائيًا. لو كانت مدفوعة وأكثر من السعر الجديد هتظهر لك رسالة لإرجاع الفرق للمريضة أو إضافته لرصيدها.</p>
+    <form data-form="edtype" data-id="${id}" data-to="${to}"><button class="btn">تغيير إلى ${TYPE[to]}</button></form>
+    <button class="btn sec" data-act="close" style="margin-top:8px">رجوع</button>`);
 }
 function openPostpone(id, nm) {
   const v0 = state.visits.find(x => x.id === id); const pname = nm || (v0 && v0.patients.full_name); if (!pname) return;
@@ -746,9 +782,9 @@ function changes(r) {
 }
 function auditTitle(r, ctx) {
   const t = r.table_name, n = r.new_data || {}, ins = r.action === 'INSERT';
-  const vinfo = (id) => { const v = ctx.visits[id]; return v ? `${v.name} (دور ${v.queue_no} · ${fmtDate(v.visit_date)})` : ''; };
+  const vinfo = (id) => { const v = ctx.visits[id]; return v ? `${v.name} (دور ${qn(v.queue_no)} · ${fmtDate(v.visit_date)})` : ''; };
   if (t === 'patients') return ins ? `تسجيل مريضة جديدة: ${n.full_name}` : `تعديل بيانات مريضة: ${ctx.patients[r.record_id] || ''}`;
-  if (t === 'visits') return ins ? `حجز جديد: ${ctx.patients[n.patient_id] || ''} (${n.is_urgent ? 'مستعجل' : 'دور ' + n.queue_no} · ${fmtDate(n.visit_date)})` : `تعديل حجز: ${vinfo(r.record_id)}`;
+  if (t === 'visits') return ins ? `حجز جديد: ${ctx.patients[n.patient_id] || ''} (${n.is_urgent ? 'مستعجل' : 'دور ' + qn(n.queue_no)} · ${fmtDate(n.visit_date)})` : `تعديل حجز: ${vinfo(r.record_id)}`;
   if (t === 'payments') { const vid = n.visit_id || (ctx.payments[r.record_id] || {}).visit_id; return ins ? `تسجيل دفعة ${money(n.amount)} (${PAYM[n.method] || ''}) — ${vinfo(vid)}` : `تعديل دفعة — ${vinfo(vid)}`; }
   if (t === 'profiles') return ins ? 'إنشاء حساب موظف' : `تعديل حساب موظف: ${(state.staffMap[r.record_id] || {}).full_name || ''}`;
   if (t === 'weekly_schedule') return `تعديل مواعيد يوم ${DAYS[Number(r.record_id)] || ''}`;
@@ -829,7 +865,7 @@ function fuCard(x, i) {
   let info = '', btns = '';
   if (k === 'pregnant') { info = `آخر زيارة ${fmtDate(x.last_visit)} (منذ ${x.days_since} يومًا)`; if (can('book')) btns += `<button class="b ok" data-act="fubook" data-i="${i}">حجز موعد</button>`; if (can('view_history')) btns += `<button class="b sec" data-act="profile" data-pid="${x.patient_id}">ملف المريضة</button>`; }
   if (k === 'balance') { info = `زيارة ${fmtDate(x.visit_date)} · المتبقي <b>${money(x.remaining)}</b> من ${money(x.fee)}`; btns += `<button class="b ok" data-act="pay" data-id="${x.visit_id}">الحساب</button>`; }
-  if (k === 'absent') { info = `${dayName(x.visit_date)} ${fmtDate(x.visit_date)} · دور ${x.queue_no} · ${STATUS[x.status]}`; if (can('postpone')) btns += `<button class="b warn" data-act="fupost" data-i="${i}">تأجيل لموعد آخر</button>`; if (can('cancel_visits')) btns += `<button class="b danger" data-act="fucancel" data-i="${i}">إلغاء الحجز</button>`; }
+  if (k === 'absent') { info = `${dayName(x.visit_date)} ${fmtDate(x.visit_date)} · دور ${qn(x.queue_no)} · ${STATUS[x.status]}`; if (can('postpone')) btns += `<button class="b warn" data-act="fupost" data-i="${i}">تأجيل لموعد آخر</button>`; if (can('cancel_visits')) btns += `<button class="b danger" data-act="fucancel" data-i="${i}">إلغاء الحجز</button>`; }
   btns = `<a class="b" href="${esc(telHref(x.phone))}">📞 اتصال</a><button class="b sec" data-act="fuwa" data-i="${i}">واتساب</button>` + btns;
   return `<div class="card"><div class="vname">${esc(x.name)}</div><div class="muted">${esc(x.phone)}</div><div style="margin:4px 0 8px">${info}</div><div class="row">${btns}</div></div>`;
 }
@@ -966,6 +1002,9 @@ document.addEventListener('click', async (e) => {
       await rpc('set_visit_status', { p_visit_id: id, p_new: to }); await renderToday(true);
     }
     else if (act === 'postpone') openPostpone(id);
+    else if (act === 'vmenu') openVMenu(id);
+    else if (act === 'edtime') openEdTime(id);
+    else if (act === 'edtype') openEdType(id);
     else if (act === 'callnext') await openCall();
     else if (act === 'scropen') window.open(scrUrl(), '_blank', 'noopener');
     else if (act === 'scrcopy') { try { await navigator.clipboard.writeText(scrUrl()); toast('تم نسخ الرابط ✅'); } catch (e) { prompt('انسخي الرابط:', scrUrl()); } }
@@ -976,7 +1015,7 @@ document.addEventListener('click', async (e) => {
     else if (act === 'wa') {
       const v = state.visits.find(x => x.id === id); if (!v) return;
       const link = v.link_closed_at ? '' : ` لمتابعة دورك: ${trackUrl(v)}`;
-      window.open(waLink(v.patients.phone, `أهلًا ${v.patients.full_name}، تم تأكيد حجزك يوم ${fmtDate(v.visit_date)}. رقم دورك: ${v.queue_no}.${link}`), '_blank', 'noopener');
+      window.open(waLink(v.patients.phone, `أهلًا ${v.patients.full_name}، تم تأكيد حجزك يوم ${fmtDate(v.visit_date)}. رقم دورك: ${qn(v.queue_no)}.${link}`), '_blank', 'noopener');
     }
     else if (act === 'order') { await openOrder(); }
     else if (act === 'mv') { await rpc('move_visit', { p_visit_id: id, p_dir: Number(el.dataset.dir) }); await openOrder(); }
@@ -1021,7 +1060,7 @@ document.addEventListener('click', async (e) => {
     else if (act === 'pbook') { const x = state.profilePatient; state.picked = { id: x.id, full_name: x.full_name, phone: x.phone, patient_no: x.patient_no, pregnancy_status: x.pregnancy_status }; $('modal').classList.add('hidden'); state.modalVisit = null; go('book'); }
     else if (act === 'creditadd') openCredit(el.dataset.pid, 'add');
     else if (act === 'creditout') openCredit(el.dataset.pid, 'out');
-    else if (act === 'adj') openAdj(id, el.dataset.k);
+    else if (act === 'adj') openAdj(id, el.dataset.k, el.dataset.amt);
     else if (act === 'clinicenter') { await rpc('switch_clinic', { p_clinic: id }); location.reload(); }
     else if (act === 'clinicadd') openClinicAdd();
     else if (act === 'clinicedit') openClinicEdit(id);
@@ -1092,14 +1131,29 @@ document.addEventListener('submit', async (e) => {
       let presentNow = false;
       if (!urgent && !later) { try { await rpc('set_visit_status', { p_visit_id: v.id, p_new: 'arrived' }); presentNow = true; } catch (e2) { toast(errMsg(e2), true); } }
       state.picked = null; renderBook();          // نموذج فارغ جاهز لحجز آخر
-      toast(urgent ? `🚨 تم تسجيل كشف مستعجل لـ ${name}` : `✅ تم حجز ${name} — رقم الدور ${v.queue_no} (${presentNow ? 'منتظرة في العيادة' : 'لم تحضر بعد · ' + fmtRT(rt)})`);
+      toast(urgent ? `🚨 تم تسجيل كشف مستعجل لـ ${name}` : `✅ تم حجز ${name} — رقم الدور ${qn(v.queue_no)} (${presentNow ? 'منتظرة في العيادة' : 'لم تحضر بعد · ' + fmtRT(rt)})`);
     } else if (kind === 'pay') {
       await rpc('add_payment', { p_visit_id: f.dataset.id, p_amount: Number($('pamt').value), p_method: $('pmeth').value }); toast('تم تسجيل الدفعة'); await openPay(f.dataset.id);
     } else if (kind === 'fee') {
       await rpc('set_visit_fee', { p_visit_id: f.dataset.id, p_fee: Number($('feev').value) }); toast('تم تعديل القيمة'); await openPay(f.dataset.id);
+    } else if (kind === 'edtime') {
+      await rpc('set_requested_time', { p_visit_id: f.dataset.id, p_time: $('edt').value || '' });
+      closeModal(); toast('تم تعديل الموعد ✅'); await renderToday(true);
+    } else if (kind === 'edtype') {
+      const r = await rpc('set_visit_type', { p_visit_id: f.dataset.id, p_type: f.dataset.to });
+      const vid = f.dataset.id;
+      if (r && r.changed && Number(r.overpaid) > 0) {
+        sheet(`<h2>⚠️ المريضة دفعت أكثر من القيمة الجديدة</h2>
+          <p>تم التغيير إلى <b>${TYPE[f.dataset.to]}</b>. القيمة الجديدة <b>${money(r.new_fee)}</b> والمدفوع <b>${money(r.paid)}</b>.</p>
+          <p style="font-weight:700">الفرق <b>${money(r.overpaid)}</b> لازم يترجع للمريضة (كاش / محفظة / إنستا باي) أو يتحط في رصيدها.</p>
+          <button class="btn" data-act="adj" data-k="refund" data-id="${vid}" data-amt="${r.overpaid}" style="background:#d64545">إرجاع الفرق أو إضافته للرصيد</button>
+          <button class="btn sec" data-act="close" style="margin-top:8px">لاحقًا</button>`);
+      } else {
+        closeModal(); toast(r && r.changed ? `تم التغيير إلى ${TYPE[f.dataset.to]} · القيمة ${money(r.new_fee)}` : 'النوع كما هو'); await renderToday(true);
+      }
     } else if (kind === 'postpone') {
       const n = await rpc('postpone_visit', { p_visit_id: f.dataset.id, p_new_date: $('ppd').value });
-      closeModal(); toast(`تم التأجيل إلى ${fmtDate(n.visit_date)} برقم دور ${n.queue_no}`);
+      closeModal(); toast(`تم التأجيل إلى ${fmtDate(n.visit_date)} برقم دور ${qn(n.queue_no)}`);
     } else if (kind === 'editpat') {
       if (!confirm('تأكيد حفظ التعديلات على بيانات المريضة؟')) return;
       await q(sb.from('patients').update({ full_name: $('en').value.trim(), phone: $('ep').value.trim(), phone2: $('ep2').value.trim() || null, admin_notes: $('eno').value || null }).eq('id', f.dataset.pid)); toast('تم الحفظ ✅'); await openProfile(f.dataset.pid);
@@ -1151,4 +1205,6 @@ sb.auth.getSession().then(({ data }) => { if (data.session) enter(data.session);
 </script>
 </body>
 </html>
+
+
 
