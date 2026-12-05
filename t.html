@@ -81,6 +81,7 @@ function render(d) {
         <div class="num"><b>${d.current_urgent ? '🚨' : (d.current_queue ?? '-')}</b><span>${d.current_urgent ? 'حالة مستعجلة الآن' : 'الدور الحالي'}</span></div>
         <div class="num"><b>${d.remaining ?? '-'}</b><span>الأدوار المتبقية أمامك</span></div>
       </div>
+      ${(!d.is_urgent && d.original_queue_no && d.queue_no && d.original_queue_no > d.queue_no && localStorage.getItem('qnseen_' + token) !== String(d.queue_no)) ? `<div class="notice" style="background:#e8f7ee;border-color:#2e9e6b">✅ تم إلغاء حجز قبلك، ودورك بقى أقرب. رقم دورك اتحدّث من <b>${d.original_queue_no}</b> إلى <b>${d.queue_no}</b>.<br><button id="qnok" style="margin-top:8px;padding:6px 14px;border:0;border-radius:8px;background:#2e9e6b;color:#fff;font-family:inherit">تمام</button></div>` : ''}
       ${d.urgent_before > 0 ? `<div class="notice">🚨 ${esc(urgText(d.urgent_before))}</div>` : ''}
       <div class="msg">${esc(message(d))}</div></div>
     <div class="card">
@@ -88,6 +89,7 @@ function render(d) {
       <div class="row"><span>نوع الزيارة</span><b>${esc(TYPE[d.visit_type] || '')}</b></div>
       <div class="row"><span>حالة الحجز</span><b>${esc(STATUS[d.status] || '')}</b></div></div>
     <div class="small">آخر تحديث ${now} · يتحدث تلقائيًا</div>`;
+  const ok = document.getElementById('qnok'); if (ok) ok.onclick = () => { try { localStorage.setItem('qnseen_' + token, String(d.queue_no)); } catch (e) {} render(d); };
 }
 
 function renderFinished(d) {
@@ -157,3 +159,5 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !s
 </script>
 </body>
 </html>
+
+
