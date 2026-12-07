@@ -272,7 +272,6 @@ function visitCard(v) {
   if (v.status === 'arrived')     btns += (can('queue_start_finish') && isToday ? st('in_progress', 'بدء الكشف', 'ok') : '') + (can('queue_skip') ? st('skipped', 'تخطي', 'sec') : '') + post + cancel;
   if (v.status === 'in_progress') btns += can('queue_start_finish') ? st('finished', 'إنهاء الكشف', 'ok') : '';
   if (v.status === 'skipped')     btns += (can('queue_restore') ? st('waiting', 'إعادة للانتظار', 'sec') : '') + post + cancel;
-  if (v.status === 'cancelled' && !v.postponed_to) btns += can('queue_restore') ? st('waiting', 'إعادة للانتظار', 'sec') : '';
   if (showMoney) btns += `<button class="b sec" data-act="pay" data-id="${v.id}">الحساب</button>`;
   if (!v.link_closed_at && can('send_link')) btns += `<button class="b sec" data-act="copylink" data-id="${v.id}">🔗 نسخ الرابط</button>`;
   if (can('send_link')) btns += `<button class="b sec" data-act="wa" data-id="${v.id}">واتساب</button>`;
@@ -572,9 +571,14 @@ function openEdType(id) {
 function openPostpone(id, nm) {
   const v0 = state.visits.find(x => x.id === id); const pname = nm || (v0 && v0.patients.full_name); if (!pname) return;
   const tm = addDays(todayStr(), 1);
+  const qd = (n, label) => `<button type="button" class="b sec" data-act="qdate" data-d="${addDays(todayStr(), n)}" style="flex:1">${label}</button>`;
   sheet(`<h2>تأجيل ${esc(pname)}</h2>
     <p class="muted">يُنقل الحجز لليوم الجديد برقم دور ورقم حجز جديدين. والدفعات المسجلة تنتقل معه، ويبقى الحجز القديم في السجل بحالة "مؤجل".</p>
-    <form data-form="postpone" data-id="${id}"><div class="field"><label>الموعد الجديد</label><input type="date" id="ppd" min="${todayStr()}" value="${tm}" required></div>
+    <form data-form="postpone" data-id="${id}"><div class="field"><label>الموعد الجديد</label>
+      <div class="row" style="flex-wrap:nowrap;margin-bottom:6px">${qd(1, 'غدًا')}${qd(7, 'بعد أسبوع')}</div>
+      <div class="row" style="flex-wrap:nowrap;margin-bottom:6px">${qd(14, 'بعد أسبوعين')}${qd(30, 'بعد شهر')}</div>
+      <input type="date" id="ppd" min="${todayStr()}" value="${tm}" required>
+      <div class="muted">أو اختاري أي تاريخ بعيد من التقويم. لو اليوم مقفول في العيادة هيظهر لك تنبيه.</div></div>
     <button class="btn" style="background:#2b6cb0">تأكيد التأجيل</button></form>
     <button class="btn sec" data-act="close" style="margin-top:8px">رجوع</button>`);
 }
@@ -1002,6 +1006,7 @@ document.addEventListener('click', async (e) => {
       await rpc('set_visit_status', { p_visit_id: id, p_new: to }); await renderToday(true);
     }
     else if (act === 'postpone') openPostpone(id);
+    else if (act === 'qdate') { const inp = $('ppd'); if (inp) { inp.value = el.dataset.d; sheetDirty = true; } }
     else if (act === 'vmenu') openVMenu(id);
     else if (act === 'edtime') openEdTime(id);
     else if (act === 'edtype') openEdType(id);
