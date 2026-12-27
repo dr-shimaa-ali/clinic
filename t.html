@@ -16,7 +16,7 @@ h1{margin:0;text-align:center;color:var(--dark);font-size:22px}
 .sub{text-align:center;color:var(--muted);margin:2px 0 16px}
 .card{background:#fff;border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:0 4px 16px rgba(142,107,176,.12);margin-bottom:12px}
 .doc{border-radius:14px;padding:12px;text-align:center;font-weight:800;font-size:18px;color:#fff;margin-bottom:12px}
-.doc.on{background:var(--ok)} .doc.off{background:var(--bad)}
+.doc.on{background:var(--ok)} .doc.off{background:var(--bad)} .doc.abs{background:#c98a12} .doc.abs.urg{background:var(--bad)}
 .nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 .num{background:#faf3fc;border-radius:14px;text-align:center;padding:12px 6px}
 .num b{display:block;font-size:44px;line-height:1.1;color:var(--dark)} .num span{font-size:14px;color:var(--muted)}
@@ -40,7 +40,7 @@ h1{margin:0;text-align:center;color:var(--dark);font-size:22px}
 <div class="wrap"><h1 id="clinicName">🌸 عيادة الدكتورة</h1><p class="sub">متابعة دورك</p><div id="out"><div class="card center"><p>جارٍ التحميل...</p></div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js"></script>
+<script src="config.js?v=20261226b"></script>
 <script>
 (function () {
 'use strict';
@@ -48,19 +48,93 @@ const out = document.getElementById('out');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TYPE = { exam: 'كشف', consult: 'استشارة' };
 const STATUS = { waiting: 'في الانتظار', arrived: 'تم تسجيل حضورك', in_progress: 'جاري الكشف', skipped: 'تم تخطي دورك مؤقتًا' };
+const fmtClock = (t) => { if (!t) return ''; return new Date(t).toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }); };
 const fmtDate = (d) => { if (!d) return ''; const [y, m, dd] = String(d).split('-'); return dd + '/' + m + '/' + y; };
 const DAYS = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
 const token = (location.hash || '').slice(1);
 const cfg = window.APP_CONFIG || {};
 
-function box(emoji, title, text) { out.innerHTML = `<div class="card center"><div class="emoji">${emoji}</div><h2>${esc(title)}</h2><p>${esc(text)}</p></div>`; }
+function box(emoji, title, text) { out.innerHTML = `<div class="card center">${emoji ? `<div class="emoji">${emoji}</div>` : ''}<h2>${esc(title)}</h2>${String(text).split('\n').map(x => `<p>${esc(x)}</p>`).join('')}</div>`; }
+
+function postponedCard(dateStr) {
+  const d = fmtDate(dateStr);
+  const W = 'بنتمنى لهم لحظة جميلة تسعدهم، وربنا يتمم لهم على خير.';
+  const R = 'لأن الدكتورة في عملية حمل.';
+  return `
+  <div class="pc1">
+    <style>
+      .pc1{position:relative;overflow:hidden;border-radius:28px;padding:26px 24px 34px;text-align:center;
+        background:linear-gradient(168deg,#fffdfb 0%,#fdf5f1 52%,#fbeff3 100%);
+        border:1px solid #f1ded7;box-shadow:0 18px 38px rgba(190,140,130,.18);font-family:inherit}
+      .pc1 *{position:relative;z-index:2}
+      .pc1 .frame{position:absolute;inset:10px;border:1px solid rgba(201,141,148,.32);border-radius:20px;z-index:1}
+      .pc1 .halo{position:absolute;left:50%;top:-70px;transform:translateX(-50%);width:260px;height:180px;border-radius:50%;
+        background:radial-gradient(circle,rgba(238,194,200,.35),transparent 70%);z-index:1}
+      .pc1 .sprig{width:188px;margin:2px auto 4px;display:block;animation:pc1sway 11s ease-in-out infinite;transform-origin:50% 92%}
+      @keyframes pc1sway{0%,100%{transform:rotate(-1.2deg)}50%{transform:rotate(1.2deg)}}
+      .pc1 .petal{position:absolute;width:11px;height:11px;border-radius:50% 0 50% 50%;background:#eec2c8;z-index:1;opacity:0;
+        animation:pc1fall 17s linear infinite}
+      .pc1 .p0{top:-18px;right:15%;animation-delay:1s}
+      .pc1 .p1{top:-18px;right:74%;animation-delay:9s;width:9px;height:9px;background:#e6d3e8}
+      @keyframes pc1fall{0%{transform:translateY(0) rotate(0);opacity:0}12%{opacity:.42}80%{opacity:.34}100%{transform:translateY(470px) rotate(190deg);opacity:0}}
+      .pc1 h2{margin:0 0 4px;font-size:26px;font-weight:800;color:#8a4f5b;letter-spacing:.2px}
+      .pc1 .date{margin:10px auto 12px;font-size:26px;font-weight:800;color:#6f3f4b;letter-spacing:.4px;direction:ltr}
+      .pc1 .why{font-size:17px;font-weight:700;color:#8d6a6a;margin:0 0 16px}
+      .pc1 .divider{display:flex;align-items:center;justify-content:center;gap:9px;margin:0 0 16px}
+      .pc1 .divider i{height:1px;width:44px;background:#e6c3c6;display:block}
+      .pc1 .divider b{width:7px;height:7px;border-radius:50%;background:#d79aa2;display:block}
+      .pc1 .wish{font-size:18.5px;font-weight:800;line-height:2;color:#6b4a4f;margin:0}
+      @media (max-width:400px){
+        .pc1{padding:22px 18px 28px;border-radius:24px}
+        .pc1 .sprig{width:156px}
+        .pc1 h2{font-size:23px}
+        .pc1 .date{font-size:23px}
+        .pc1 .why{font-size:16px;margin-bottom:14px}
+        .pc1 .wish{font-size:17px;line-height:1.95}
+      }
+      @media (prefers-reduced-motion: reduce){.pc1 .petal,.pc1 .sprig{animation:none}.pc1 .petal{opacity:.3}}
+    </style>
+    <div class="frame"></div><div class="halo"></div>
+    <i class="petal p0"></i><i class="petal p1"></i>
+    <svg class="sprig" viewBox="0 0 160 96" aria-hidden="true">
+      <g fill="none" stroke="#cfa0a0" stroke-width="1.5" stroke-linecap="round">
+        <path d="M80 92 C80 66 80 46 80 26"/>
+        <path d="M80 76 C66 72 57 60 55 46"/><path d="M80 76 C94 72 103 60 105 46"/>
+        <path d="M80 58 C71 51 66 42 66 32"/><path d="M80 58 C89 51 94 42 94 32"/>
+      </g>
+      <g fill="#d9b3ae" opacity=".85">
+        <path d="M70 70 c-8 -1 -13 -6 -14 -13 c8 0 13 5 14 13z"/>
+        <path d="M90 70 c8 -1 13 -6 14 -13 c-8 0 -13 5 -14 13z"/>
+        <path d="M70 52 c-7 -2 -11 -7 -11 -13 c7 1 11 6 11 13z"/>
+        <path d="M90 52 c7 -2 11 -7 11 -13 c-7 1 -11 6 -11 13z"/>
+      </g>
+      <g fill="#e8b7bb"><circle cx="80" cy="20" r="6.5"/><circle cx="72" cy="25" r="4.6"/><circle cx="88" cy="25" r="4.6"/><circle cx="76" cy="31" r="4.6"/><circle cx="84" cy="31" r="4.6"/></g>
+      <circle cx="80" cy="26" r="2.6" fill="#fdf5f1"/>
+      <g fill="#dcb0b6" opacity=".9"><circle cx="55" cy="43" r="3.4"/><circle cx="105" cy="43" r="3.4"/><circle cx="66" cy="29" r="2.8"/><circle cx="94" cy="29" r="2.8"/></g>
+    </svg>
+    <h2>تم تأجيل حجزك</h2>
+    <div class="date">${esc(d)}</div>
+    <p class="why">${esc(R)}</p>
+    <div class="divider"><i></i><b></b><i></i></div>
+    <p class="wish">${esc(W)}</p>
+  </div>`;
+}
 
 function urgText(n) {
   const t = n === 1 ? 'دخلت حالة مستعجلة' : n === 2 ? 'دخلت حالتان مستعجلتان' : 'دخلت ' + n + ' حالات مستعجلة';
   return t + ' أثناء انتظارك، وقد يتأخر دورك قليلًا. شكرًا لتفهمك.';
 }
+const ABT = window.ABS_TEXT || { day: 'الدكتورة معتذرة اليوم عن الاستقبال (حالة ولادة)', back: 'الدكتورة في حالة ولادة — تعود الساعة ', overdue: 'الدكتورة في حالة ولادة — عودتها متوقعة قريبًا', emergency: 'الدكتورة بتكشف على حالة طارئة دلوقتي', emergencyCard: 'حالة طارئة', emergencySub: 'الدكتورة بتكشف عليها دلوقتي' };
+function abLine(ab) {
+  if (!ab || !ab.kind) return '';
+  if (ab.kind === 'day') return ABT.day;
+  if (ab.kind === 'emergency') return ABT.emergency;
+  return ab.overdue ? ABT.overdue : ABT.back + fmtClock(ab.until);
+}
 function message(d) {
+  const ab = d.doctor_absence;
+  if (ab && ab.kind) return '';
   if (d.late) return 'تم تسجيل تأخرك في الحضور. من فضلك توجّهي لموظفة الاستقبال.';
   if (!d.is_today) return 'موعدك يوم ' + dayName(d.visit_date) + ' ' + fmtDate(d.visit_date) + '. يبدأ تتبع الدور في يوم الزيارة.';
   if (d.status === 'in_progress') return 'الدكتورة تكشف عليكِ الآن 💜';
@@ -73,12 +147,16 @@ function message(d) {
 function render(d) {
   if (d.clinic_name) document.getElementById('clinicName').textContent = '🌸 ' + d.clinic_name;
   const now = new Date().toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' });
+  const ab = (d.doctor_absence && d.doctor_absence.kind) ? d.doctor_absence : null;
   out.innerHTML = `
-    <div class="doc ${d.doctor_arrived ? 'on' : 'off'}">${d.doctor_arrived ? '🟢 الدكتورة وصلت إلى العيادة' : '🔴 الدكتورة لم تصل بعد'}</div>
+    ${ab
+      ? `<div class="doc abs${ab.kind === 'emergency' ? ' urg' : ''}">${esc(abLine(ab))}</div>
+         <div class="notice">${ab.kind === 'emergency' ? 'دورك محفوظ زي ما هو ومش هيتغير، والدكتورة هتكمل الأدوار بعد ما تخلص الحالة الطارئة.' : 'دورك محفوظ زي ما هو ومش هيتغير. للاستفسار أو لإعادة الحجز كلّمي الاستقبال.'}</div>`
+      : `<div class="doc ${d.doctor_arrived ? 'on' : 'off'}">${d.doctor_arrived ? '🟢 الدكتورة وصلت إلى العيادة' : '🔴 الدكتورة لم تصل بعد'}</div>`}
     <div class="card"><p style="margin:0 0 10px;text-align:center">أهلًا بكِ <b>${esc(d.patient_name)}</b> في عيادة الدكتورة</p>
       <div class="nums">
         <div class="num big ${d.is_urgent ? 'urg' : ''}"><b>${d.is_urgent ? '🚨' : d.queue_no}</b><span>${d.is_urgent ? 'كشف مستعجل' : 'رقم دورك'}</span></div>
-        <div class="num"><b>${d.current_urgent ? '🚨' : (d.current_queue ?? '-')}</b><span>${d.current_urgent ? 'حالة مستعجلة الآن' : 'الدور الحالي'}</span></div>
+        <div class="num"><b>${ab && ab.kind === 'emergency' ? ABT.emergencyCard : (d.current_urgent ? '🚨' : (d.current_queue ?? '-'))}</b><span>${ab && ab.kind === 'emergency' ? ABT.emergencySub : (d.current_urgent ? 'حالة مستعجلة الآن' : 'الدور الحالي')}</span></div>
         <div class="num"><b>${d.remaining ?? '-'}</b><span>الأدوار المتبقية أمامك</span></div>
       </div>
       ${(!d.is_urgent && d.original_queue_no && d.queue_no && d.original_queue_no > d.queue_no && localStorage.getItem('qnseen_' + token) !== String(d.queue_no)) ? `<div class="notice" style="background:#e8f7ee;border-color:#2e9e6b">✅ تم إلغاء حجز قبلك، ودورك بقى أقرب. رقم دورك اتحدّث من <b>${d.original_queue_no}</b> إلى <b>${d.queue_no}</b>.<br><button id="qnok" style="margin-top:8px;padding:6px 14px;border:0;border-radius:8px;background:#2e9e6b;color:#fff;font-family:inherit">تمام</button></div>` : ''}
@@ -135,10 +213,16 @@ async function load(sb) {
   try {
     const { data, error } = await sb.rpc('get_tracking', { p_token: token });
     if (error) throw error;
+    if (data && data.found && !data.closed) { try { const ar = await sb.rpc('tracking_absence', { p_token: token }); if (ar && ar.data) data.doctor_absence = ar.data; } catch (e) {} }
     if (!data || !data.found) { stopped = true; clearTimeout(timer); box('❓', 'الرابط غير صحيح', 'تأكدي من الرابط أو تواصلي مع العيادة.'); return; }
     if (data.closed) {
       stopped = true; clearTimeout(timer);
-      if (data.postponed) box('📅', 'تم تأجيل حجزك', 'تم تأجيل حجزك إلى ' + fmtDate(data.postponed_to_date) + '. ستصلك رسالة برابط الموعد الجديد.');
+      if (data.postponed) {
+        let reason = null; try { const { data: r } = await sb.rpc('postponed_reason', { p_token: token }); reason = r; } catch (e) {}
+        const head = 'تم تأجيل حجزك إلى ' + fmtDate(data.postponed_to_date);
+        if (reason === 'delivery') { out.innerHTML = postponedCard(data.postponed_to_date); return; }
+        else box('', 'تم تأجيل حجزك', head + '. ستصلك رسالة برابط الموعد الجديد.');
+      }
       else if (data.cancelled) box('ℹ️', 'تم إلغاء هذا الحجز', 'للاستفسار تواصلي مع العيادة.');
       else renderFinished(data);
       return;
@@ -159,5 +243,3 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !s
 </script>
 </body>
 </html>
-
-
