@@ -42,7 +42,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink2)}
 .chip.unpaid{background:#fdecec;color:var(--bad)} .chip.partial{background:#fff3d6;color:var(--warn)} .chip.paid{background:#d8f0e4;color:var(--ok)}
 .chip.preg{background:#fde4f0;color:#b03a7a}
 .doc{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:var(--r);padding:14px;color:#fff;margin-bottom:12px}
-.doc.on{background:var(--ok)} .doc.off{background:var(--bad)} .doc strong{font-size:20px}
+.doc.on{background:var(--ok)} .doc.off{background:var(--bad)} .doc.abs{background:var(--warn)} .doc.abs.urg{background:var(--bad)} .doc strong{font-size:20px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .stat{background:#fff;border:1px solid var(--border);border-radius:12px;padding:8px;text-align:center}
 .stat b{display:block;font-size:19px;color:var(--dark)} .stat span{font-size:12px;color:var(--muted)}
@@ -116,7 +116,7 @@ a.b{display:inline-flex;align-items:center;text-decoration:none}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="config.js"></script>
+<script src="config.js?v=20261226b"></script>
 <script>
 (function () {
 'use strict';
@@ -134,7 +134,7 @@ const PAYM = { cash:'كاش', ewallet:'محفظة إلكترونية', instapay:
 const PAYS = { unpaid:'لم يُدفع', partial:'مدفوع جزئيًا', paid:'مدفوع بالكامل' };
 const PREG = { pregnant:'حامل', not_pregnant:'لا يوجد حمل', unknown:'لم يتحدد حتى الآن' };
 const DAYS = ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
-const TABS = { today:['📋','اليوم','#8e6bb0'], book:['➕','حجز جديد','#2e9e6b'], patients:['👩','المريضات','#2b6cb0'], followup:['📞','المتابعة','#0f8b8d'], admin:['⚙️','الإدارة','#4a5568'], schedule:['📅','المواعيد','#c98a12'], accounts:['💰','الحسابات','#c2397a'], staff:['👥','الموظفون','#4a5568'], audit:['🧾','سجل العمليات','#4a5568'], settings:['💲','الأسعار','#4a5568'], clinics:['🏥','العيادات','#4a5568'], reviews:['⭐','التقييمات','#c98a12'], screenset:['📺','شاشة الانتظار','#8e6bb0'] };
+const TABS = { today:['📋','اليوم','#8e6bb0'], book:['➕','حجز جديد','#2e9e6b'], patients:['👩','المريضات','#2b6cb0'], followup:['📞','المتابعة','#0f8b8d'], admin:['⚙️','الإدارة','#4a5568'], schedule:['🕒','المواعيد','#c98a12'], accounts:['💰','الحسابات','#c2397a'], staff:['👥','الموظفون','#4a5568'], audit:['🧾','سجل العمليات','#4a5568'], settings:['💲','الأسعار','#4a5568'], clinics:['🏥','العيادات','#4a5568'], reviews:['⭐','التقييمات','#c98a12'], screenset:['📺','شاشة الانتظار','#8e6bb0'] };
 const SUB = ['schedule', 'accounts', 'staff', 'audit', 'settings', 'clinics', 'reviews', 'screenset'];
 const money = (n) => Number(n || 0).toLocaleString('en-US') + ' ج';
 const cairoDate = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
@@ -255,6 +255,62 @@ function stopLive() { if (channel) sb.removeChannel(channel); channel = null; cl
 const isPost = (v) => v.status === 'cancelled' && !!v.postponed_to;
 const REM = ['waiting', 'arrived', 'in_progress', 'skipped'];
 function doctorPresent() { const d = state.doctor; return !!(d && d.arrived && d.status_date === todayStr()); }
+const fmtClock = (t) => t ? new Date(t).toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }) : '';
+const defaultBackTime = () => { const d = new Date(Date.now() + 60 * 60000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const isoAtToday = (t) => new Date(todayStr() + 'T' + ((t && t.length === 5) ? t : '12:00') + ':00').toISOString();
+function absenceState() {
+  const a = state.abs;
+  if (!a || !a.kind) return null;
+  return { kind: a.kind, until: a.until, overdue: !!a.overdue };
+}
+const ABT = window.ABS_TEXT || { day: 'الدكتورة معتذرة اليوم عن الاستقبال (حالة ولادة)', back: 'الدكتورة في حالة ولادة — تعود الساعة ', overdue: 'الدكتورة في حالة ولادة — عودتها متوقعة قريبًا', emergency: 'الدكتورة بتكشف على حالة طارئة دلوقتي', emergencyCard: 'حالة طارئة', emergencySub: 'الدكتورة بتكشف عليها دلوقتي' };
+function absenceLine(ab) {
+  if (ab.kind === 'day') return ABT.day;
+  if (ab.kind === 'emergency') return ABT.emergency;
+  if (ab.overdue) return ABT.overdue;
+  return ABT.back + fmtClock(ab.until);
+}
+const todayPending = () => state.visits.filter(v => v.visit_date === todayStr() && ['waiting', 'arrived', 'skipped'].includes(v.status) && !v.is_urgent && !v.postponed_to);
+function openDayBookings() {
+  const list = todayPending();
+  if (!list.length) { toast('اتسجل اعتذار اليوم، ومفيش حجوزات لسه محتاجة ترتيب'); return; }
+  sheet(`<h2>حجوزات النهاردة (${list.length})</h2>
+    <p class="muted" style="margin-top:-6px">الحالة اتسجلت. تعملي إيه في الحجوزات اللي لسه؟</p>
+    <button class="btn" data-act="absmove" style="background:#2b6cb0;color:#fff;margin-bottom:8px">ترحيل الحجوزات ليوم آخر</button>
+    <button class="btn sec" data-act="abscancelday" style="margin-bottom:8px">إلغاء حجوزات النهاردة</button>
+    <button class="btn sec" data-act="close">سيبهم زي ما هما</button>`);
+}
+function openMoveDay() {
+  const list = todayPending();
+  if (!list.length) { closeModal(); toast('مفيش حجوزات تترحل'); return; }
+  const tm = addDays(todayStr(), 1);
+  const qd = (n, label) => `<button type="button" class="b sec" data-act="qdate" data-d="${addDays(todayStr(), n)}" style="flex:1">${label}</button>`;
+  sheet(`<h2>ترحيل ${list.length} حجز ليوم آخر</h2>
+    <p class="muted" style="margin-top:-6px">هيظهروا في اليوم الجديد بنفس الترتيب، كل واحدة في التوقيت اللي اتحددلها، وكلهم «لم تحضر». والدفعات المسجلة تنتقل معاهم.</p>
+    <form data-form="absmove"><div class="field"><label>اليوم الجديد</label>
+      <div class="row" style="flex-wrap:nowrap;margin-bottom:6px">${qd(1, 'غدًا')}${qd(7, 'بعد أسبوع')}</div>
+      <input type="date" id="amd" min="${todayStr()}" value="${tm}" required></div>
+    <button class="btn" style="background:#2b6cb0;color:#fff">ترحيل الحجوزات</button></form>
+    <button class="btn sec" data-act="close" style="margin-top:8px">رجوع</button>`);
+}
+function openAbsMenu() {
+  const active = !!absenceState();
+  sheet(`<h2>حالة الدكتورة</h2>
+    <button class="btn" data-act="absence" data-ev="emergency" style="background:#d64545;color:#fff;margin-bottom:8px">بدء كشف حالة طارئة</button>
+    <button class="btn sec" data-act="absapol" style="margin-bottom:8px">اعتذار الدكتورة</button>
+    ${active ? '<button class="btn sec" data-act="absence" data-ev="clear">رجعت للعيادة — إلغاء الحالة</button>' : ''}`);
+}
+function openApologyMenu() {
+  const t = state.abUntil || defaultBackTime();
+  const active = !!absenceState();
+  sheet(`<h2>اعتذار الدكتورة</h2>
+    <div class="field"><label>وقت الرجوع المتوقع</label><input type="time" id="abUntil" value="${t}"></div>
+    <button class="btn" data-act="absence" data-ev="back" style="background:#c98a12;color:#fff;margin-bottom:8px">الدكتورة جاية في وقت معيّن — <span id="abBackLbl">${fmtClock(isoAtToday(t))}</span></button>
+    <button class="btn sec" data-act="absence" data-ev="day" style="margin-bottom:8px">الدكتورة اعتذرت عن اليوم كله</button>
+    ${active ? `<button class="btn sec" data-act="absence" data-ev="clear">${absenceState().kind === 'emergency' ? 'انتهاء الكشف الطارئ' : 'رجعت للعيادة — إلغاء الحالة'}</button>` : ''}`);
+  const i = $('abUntil');
+  if (i) i.addEventListener('input', () => { state.abUntil = i.value; const l = $('abBackLbl'); if (l) l.textContent = fmtClock(isoAtToday(i.value)); });
+}
 function visitCard(v) {
   const showMoney = canMoney();
   const a = state.acc[v.id] || { fee: v.fee, paid: 0, remaining: v.fee, pay_status: v.fee > 0 ? 'unpaid' : 'paid' };
@@ -292,12 +348,13 @@ async function renderToday(silent) {
   try {
     await syncDay();
     const d = state.date;
-    const [vis, sum, qs, doc] = await Promise.all([
+    const [vis, sum, qs, doc, abs] = await Promise.all([
       q(sb.from('visits').select('*, patients(full_name, phone, patient_no)').eq('visit_date', d).order('sort_key')),
       rpc('day_summary', { p_date: d }), rpc('queue_state', { p_date: d }),
-      q(sb.from('doctor_status').select('*').eq('id', 1).single())
+      q(sb.from('doctor_status').select('*').eq('id', 1).single()),
+      rpc('absence_state', {})
     ]);
-    state.visits = vis; state.sum = sum; state.qs = qs; state.doctor = doc; state.acc = {};
+    state.visits = vis; state.sum = sum; state.qs = qs; state.doctor = doc; state.abs = abs; state.acc = {};
     if (vis.length) (await q(sb.from('visit_accounts').select('*').in('visit_id', vis.map(v => v.id)))).forEach(a => state.acc[a.visit_id] = a);
     paintToday();
   } catch (e) { if (!silent) $('main').innerHTML = head('today') + `<div class="error">${esc(errMsg(e))}</div>`; else toast(errMsg(e), true); }
@@ -307,6 +364,7 @@ function paintToday() {
   const d = state.date, s = state.sum, qs = state.qs, vis = state.visits;
   const on = doctorPresent();
   const dayEnded = !!(state.doctor && state.doctor.work_ended_at && state.doctor.status_date === todayStr());
+  const ab = absenceState();
   const rem = vis.filter(v => REM.includes(v.status));
   const done = vis.filter(v => v.status === 'finished');
   const canc = vis.filter(v => v.status === 'cancelled' && !v.postponed_to);
@@ -314,11 +372,12 @@ function paintToday() {
   const F = { all: rem, present: rem.filter(v => v.status === 'arrived' || v.status === 'in_progress'), absent: rem.filter(v => v.status === 'waiting'),
               skipped: rem.filter(v => v.status === 'skipped'), postponed: post };
   const FL = { all: 'الجميع', present: 'المتواجدات الآن', absent: 'لم يتم الحضور', skipped: 'تم التخطي', postponed: 'تم التأجيل لموعد آخر' };
-  const adminBtns = isAdmin() ? `<div class="row" style="margin-bottom:12px">
+  const adminBtns = isAdmin() ? `<div style="display:grid;grid-template-columns:1fr 1fr 46px;gap:8px;margin-bottom:12px">
     <button class="b ok" data-act="doctor" data-ev="arrived">وصلت الدكتورة</button>
     <button class="b sec" data-act="doctor" data-ev="reception_started">بدء الاستقبال</button>
     <button class="b sec" data-act="doctor" data-ev="work_ended">انتهاء العمل</button>
-    <button class="b danger" data-act="doctor" data-ev="not_arrived">لم تصل</button></div>` : '';
+    <button class="b danger" data-act="doctor" data-ev="not_arrived">لم تصل</button>
+    <button class="b sec" data-act="absmenu" style="grid-column:3;grid-row:1/3;width:46px;min-width:46px;padding:0;margin:0;font-size:24px;font-weight:900;line-height:1" aria-label="حالة الدكتورة">⋮</button></div>` : '';
   const dr = state.doctor;
   const times = dr.status_date === todayStr()
     ? [dr.arrived_at && 'وصلت ' + fmtTime(dr.arrived_at), dr.reception_started_at && 'بدأ الاستقبال ' + fmtTime(dr.reception_started_at), dr.work_ended_at && 'انتهى العمل ' + fmtTime(dr.work_ended_at)].filter(Boolean).join(' · ') : '';
@@ -328,7 +387,7 @@ function paintToday() {
   else { list = F[state.filter]; empty = 'لا توجد مريضات في هذه القائمة'; }
   const segBtn = (k, label, n) => `<button data-act="sec" data-s="${k}" class="${state.sec === k ? 'on' : ''}" style="--c:${k === 'remaining' ? '#8e6bb0' : k === 'done' ? '#2e9e6b' : '#d64545'}"><b>${n}</b>${label}</button>`;
   $('main').innerHTML = head('today', dayName(d) + ' ' + fmtDate(d)) + `
-    <div class="doc ${on ? 'on' : 'off'}"><strong>${on ? '🟢 الدكتورة وصلت العيادة' : (dayEnded ? '✅ انتهى العمل اليوم' : '🔴 الدكتورة لم تصل بعد')}</strong></div>
+    <div class="doc ${ab ? ('abs' + (ab.kind === 'emergency' ? ' urg' : '')) : (on ? 'on' : 'off')}" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>${ab ? esc(absenceLine(ab)) : (on ? '🟢 الدكتورة وصلت العيادة' : (dayEnded ? '✅ انتهى العمل اليوم' : '🔴 الدكتورة لم تصل بعد'))}</strong>${ab && isAdmin() ? `<button class="b ok" data-act="absence" data-ev="clear" style="width:auto;min-width:0;margin:0;padding:4px 10px;font-size:12px;line-height:1.3;flex:0 0 auto">${ab.kind === 'emergency' ? 'انتهاء الكشف الطارئ' : 'رجعت للعيادة'}</button>` : ''}</div>
     ${times ? `<p class="muted" style="margin-top:-6px">${esc(times)}</p>` : ''}${adminBtns}${can('book') ? `<div class="row" style="margin-bottom:14px"><button class="b" data-act="order" style="width:100%;min-height:56px;font-size:18px;font-weight:700;color:#fff;background:linear-gradient(135deg,#8e6bb0,#d9559a);border:0;border-radius:14px;box-shadow:0 6px 16px rgba(142,107,176,.45)">🗂 ترتيب الأدوار</button></div>` : ''}
     <div class="field"><label>اختيار يوم آخر</label><input type="date" id="dayPick" value="${d}"></div>
     <div class="cur"><div><b>${qs.current_urgent ? '🚨' : (qs.current ?? '-')}</b><span class="muted">الدور الحالي</span></div>
@@ -349,6 +408,8 @@ function paintToday() {
     <div class="seg">${segBtn('remaining', 'الأدوار المتبقية', rem.length)}${segBtn('done', 'تم الكشف', done.length)}${segBtn('cancelled', 'تم الإلغاء', canc.length)}</div>
     ${state.sec === 'remaining' ? `<div class="chips">${Object.keys(FL).map(k => `<button data-act="flt" data-f="${k}" class="${state.filter === k ? 'on' : ''}">${FL[k]} (${F[k].length})</button>`).join('')}</div>` : ''}
     ${list.length ? list.map(visitCard).join('') : `<div class="card muted">${empty}</div>`}`;
+  const abInp = $('abUntil');
+  if (abInp) abInp.addEventListener('input', () => { state.abUntil = abInp.value; const l = $('abBackLbl'); if (l) l.textContent = fmtClock(isoAtToday(abInp.value)); });
 }
 
 // ---------- الحجز ----------
@@ -508,7 +569,7 @@ function candOut() {
   const c = state.cand;
   sheet(`<h2 style="text-align:center">${esc(c.name)} غير حاضرة</h2><p class="muted" style="text-align:center">اختاري ما يحدث لها:</p>
     ${can('queue_late') ? '<button class="btn" data-act="cand_late" style="background:#c98a12;margin-bottom:8px">⏰ تأخير في الحضور<br><small>تعود آخر القائمة بشارة «متأخر»</small></button>' : ''}
-    ${can('postpone') && !c.is_urgent ? '<button class="btn" data-act="cand_post" style="background:#2b6cb0;margin-bottom:8px">📅 تأجيل لموعد آخر</button>' : ''}
+    ${can('postpone') && !c.is_urgent ? '<button class="btn" data-act="cand_post" style="background:#2b6cb0;margin-bottom:8px">➡️ تأجيل لموعد آخر</button>' : ''}
     <button class="btn sec" data-act="cand_back">رجوع</button>`);
 }
 const qn = (n) => (n === null || n === undefined) ? '–' : n;
@@ -547,7 +608,7 @@ function openVMenu(id) {
   const item = (act, label) => `<button class="btn sec" data-act="${act}" data-id="${id}" style="margin-bottom:8px;text-align:right">${label}</button>`;
   sheet(`<h2>${esc(v.patients.full_name)}</h2><p class="muted">${TYPE[v.visit_type]} · حجز ${v.booking_no}</p>
     ${can('book') && !v.is_urgent && ok && !isPost(v) ? item('edtime', '🕐 تعديل التوقيت') + item('edtype', '🔁 تغيير كشف / استشارة') : ''}
-    ${can('postpone') && !v.is_urgent && ok ? item('postpone', '📅 تأجيل لموعد آخر') : ''}
+    ${can('postpone') && !v.is_urgent && ok ? item('postpone', '➡️ تأجيل لموعد آخر') : ''}
     <button class="btn sec" data-act="close" style="margin-top:4px">إغلاق</button>`);
 }
 function openEdTime(id) {
@@ -1006,7 +1067,7 @@ document.addEventListener('click', async (e) => {
       await rpc('set_visit_status', { p_visit_id: id, p_new: to }); await renderToday(true);
     }
     else if (act === 'postpone') openPostpone(id);
-    else if (act === 'qdate') { const inp = $('ppd'); if (inp) { inp.value = el.dataset.d; sheetDirty = true; } }
+    else if (act === 'qdate') { const inp = $('ppd') || $('amd'); if (inp) { inp.value = el.dataset.d; sheetDirty = true; } }
     else if (act === 'vmenu') openVMenu(id);
     else if (act === 'edtime') openEdTime(id);
     else if (act === 'edtype') openEdType(id);
@@ -1015,6 +1076,38 @@ document.addEventListener('click', async (e) => {
     else if (act === 'scrcopy') { try { await navigator.clipboard.writeText(scrUrl()); toast('تم نسخ الرابط ✅'); } catch (e) { prompt('انسخي الرابط:', scrUrl()); } }
     else if (act === 'scrregen') { if (!confirm('تغيير الرابط؟ الرابط القديم هيقف وهتحتاجي تفتحي الجديد على الشاشة.')) return; const k = await rpc('regen_screen_key'); state.scr.key = k; await loadScreenCard(); toast('تم تغيير الرابط ✅'); }
     else if (act === 'doctor') { await rpc('set_doctor_status', { p_event: el.dataset.ev }); await renderToday(true); }
+    else if (act === 'absmenu') { openAbsMenu(); }
+    else if (act === 'absapol') { openApologyMenu(); }
+    else if (act === 'absence') {
+      const ev = el.dataset.ev;
+      if (ev === 'day') {
+        if (!confirm('اعتذار عن اليوم كله؟ الحالة هتظهر للمنتظرات إن العيادة معتذرة النهاردة، وبعدها تختاري تعملي إيه في حجوزات النهاردة.')) return;
+        await rpc('set_doctor_absence', { p_kind: 'day', p_until: null });
+      } else if (ev === 'emergency') {
+        await rpc('set_doctor_absence', { p_kind: 'emergency', p_until: null });
+      } else if (ev === 'clear') {
+        await rpc('set_doctor_absence', { p_kind: null, p_until: null });
+      } else {
+        const t = ($('abUntil') || {}).value;
+        if (!t) { toast('اختاري وقت الرجوع الأول', true); return; }
+        state.abUntil = t;
+        await rpc('set_doctor_absence', { p_kind: 'back_at', p_until: isoAtToday(t) });
+      }
+      closeModal(); await renderToday(true); toast('تم تحديث حالة الدكتورة');
+      if (ev === 'day') openDayBookings();
+    }
+    else if (act === 'absmove') { openMoveDay(); }
+    else if (act === 'abscancelday') {
+      const list = todayPending();
+      if (!list.length) { closeModal(); toast('مفيش حجوزات لسه متحركتش النهاردة'); return; }
+      const paidN = list.filter(v => Number(v.paid || 0) > 0 || Number(v.remaining || 0) < Number(v.fee || 0)).length;
+      if (!confirm(`إلغاء ${list.length} حجز النهاردة؟` + (paidN ? `\nفي ${paidN} حجز مدفوع — المبلغ هيفضل مسجل على الحجز، وتقدري ترجعيه أو تحوّليه لرصيد من ملف المريضة.` : ''))) return;
+      closeModal();
+      let ok = 0, bad = 0;
+      for (const v of list) { try { await rpc('set_visit_status', { p_visit_id: v.id, p_new: 'cancelled' }); ok++; } catch (e) { bad++; } }
+      await renderToday(true);
+      toast(`تم إلغاء ${ok} حجز` + (bad ? ` — ${bad} لم يتم إلغاؤه` : '') + (paidN ? ' · راجعي المدفوعات في ملف المريضة' : ''), !!bad);
+    }
     else if (act === 'pay') { await openPay(id); }
     else if (act === 'profile') { await openProfile(el.dataset.pid); }
     else if (act === 'wa') {
@@ -1156,6 +1249,28 @@ document.addEventListener('submit', async (e) => {
       } else {
         closeModal(); toast(r && r.changed ? `تم التغيير إلى ${TYPE[f.dataset.to]} · القيمة ${money(r.new_fee)}` : 'النوع كما هو'); await renderToday(true);
       }
+    } else if (kind === 'absmove') {
+      const to = $('amd').value, list = todayPending();
+      if (!to || !list.length) { closeModal(); return; }
+      closeModal();
+      let ok = 0; const fails = [];
+      for (const v of list) {
+        try {
+          const n = await rpc('postpone_visit', { p_visit_id: v.id, p_new_date: to });
+          if (v.requested_time && n && n.id) { try { await rpc('set_requested_time', { p_visit_id: n.id, p_time: v.requested_time }); } catch (e) {} }
+          try { await rpc('mark_postponed_reason', { p_visit: v.id, p_reason: 'delivery' }); } catch (e) {}
+          ok++;
+        } catch (e) { fails.push({ n: (v.patients && v.patients.full_name) || ('حجز رقم ' + qn(v.queue_no)), m: (e && e.message) || 'مش عارفين السبب' }); }
+      }
+      await renderToday(true);
+      if (!fails.length) { toast(`تم ترحيل ${ok} حجز إلى ${fmtDate(to)}`); return; }
+      const closedHint = fails.some(f => (f.m || '').indexOf('مغلقة') >= 0) ? '<p class="muted">اليوم اللي اخترتيه العيادة فيه مقفولة، فمفيش ترحيل عليه. جرّبي يوم تاني.</p>' : '';
+      toast(ok ? `تم ترحيل ${ok} — و${fails.length} ما اترحلوش` : 'مفيش حجز اترحل', true);
+      sheet(`<h2>${ok ? 'اللي ما اترحلش' : 'مفيش حجز اترحل'}</h2>
+        <p class="muted" style="margin-top:-6px">السبب مكتوب جنب كل حجز:</p>
+        ${fails.map(f => `<div class="card" style="padding:10px 12px;margin-bottom:8px"><b>${esc(f.n)}</b><br><span class="muted">${esc(f.m)}</span></div>`).join('')}
+        ${closedHint}
+        <button class="btn sec" data-act="close">تمام</button>`);
     } else if (kind === 'postpone') {
       const n = await rpc('postpone_visit', { p_visit_id: f.dataset.id, p_new_date: $('ppd').value });
       closeModal(); toast(`تم التأجيل إلى ${fmtDate(n.visit_date)} برقم دور ${qn(n.queue_no)}`);
@@ -1210,6 +1325,5 @@ sb.auth.getSession().then(({ data }) => { if (data.session) enter(data.session);
 </script>
 </body>
 </html>
-
 
 
